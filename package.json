@@ -4,7 +4,9 @@
   "private": true,
   "scripts": {
     "build": "tsup",
+    "dev": "tsup --watch",
     "start": "tsup --watch",
+    "new:device": "node scripts/new-device.mjs",
     "tsc": "tsc",
     "postversion": "npm run build",
     "postinstall": "patch-package"
