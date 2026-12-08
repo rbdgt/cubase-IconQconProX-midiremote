@@ -43,6 +43,7 @@ export const deviceConfig: DeviceConfig = {
 
 // @ts-expect-error CONFIGURATION is defined below the BEGIN JS marker
 export const config: ScriptConfiguration = {
+  // @ts-expect-error CONFIGURATION is prepended at build time (defined below the BEGIN JS marker)
   ...CONFIGURATION
 };
 

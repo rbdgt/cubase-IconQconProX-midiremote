@@ -18,7 +18,7 @@ export class MainDevice extends Device {
   controlSectionElements: ControlSectionSurfaceElements;
   customElements: QConCustomElements;
   public masterTextManager: ChannelTextManager;
-  public masterMeterPeakLevel: MR_CustomValueVariable;
+  public masterMeterPeakLevel: MR_SurfaceCustomValueVariable;
 
   constructor(
     driver: MR_DeviceDriver,

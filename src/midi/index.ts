@@ -63,7 +63,7 @@ function bindLifecycleEvents(device: Device, lifecycleCallbacks: LifecycleCallba
 }
 
 function bindVuMeter(
-  vuMeter: MR_Value,
+  vuMeter: MR_SurfaceCustomValueVariable,
   outputPort: MidiOutputPort,
   meterId: number,
   midiChannel = 0,
