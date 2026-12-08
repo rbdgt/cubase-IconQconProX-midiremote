@@ -15,50 +15,10 @@ import "core-js/actual/reflect/construct";
 Reflect.get = undefined;
 
 import midiremoteApi from "midiremote_api_v1";
-import { createDevices } from "/devices";
-import { makeHostMapping } from "/mapping";
-import { bindDevicesToMidi } from "/midi";
-import { LifecycleCallbacks, makeTimerUtils } from "/util";
-import { createGlobalState } from "/state";
-import { deviceConfig } from "./config";
+import { runMcuSurface } from "/engine/mcu";
+import proXDefinition from "/surfaces/icon_qcon-pro-x/definition";
 
-const driver = midiremoteApi.makeDeviceDriver(VENDOR_NAME, DEVICE_NAME, "github.com/rbdgt");
+// The Pro X is now composed from the engine + its definition. Behavior is unchanged; the
+// definition carries the device identity and (next step) the configuration.
+runMcuSurface(midiremoteApi, proXDefinition);
 
-const surface = driver.mSurface;
-
-const globalState = createGlobalState();
-const page = driver.mMapping.makePage("Default");
-const timerUtils = makeTimerUtils(driver, page, surface);
-
-// Create devices, i.e., midi ports, managers, and surface elements for each physical device
-const devices = createDevices(driver, surface, globalState, timerUtils);
-
-const lifecycleCallbacks = new LifecycleCallbacks(driver);
-
-lifecycleCallbacks.addActivationCallback((context) => {
-  console.log("Activating cubase-mcu-midiremote v" + SCRIPT_VERSION);
-  console.log(
-    "A newer version may be available at https://github.com/rbdgt/cubase-mcu-midiremote/releases",
-  );
-});
-
-// Bind device elements to MIDI
-//const { segmentDisplayManager } = bindDevicesToMidi(devices, globalState, lifecycleCallbacks);
-
-// NEW call including timerUtils:
-var result = bindDevicesToMidi(devices, globalState, lifecycleCallbacks, timerUtils);
-var segmentDisplayManager = result.segmentDisplayManager;
-
-// Map device elements to host functions
-makeHostMapping(page, devices, segmentDisplayManager, globalState, lifecycleCallbacks);
-
-if (deviceConfig.enhanceMapping) {
-  deviceConfig.enhanceMapping({
-    driver,
-    page,
-    devices,
-    segmentDisplayManager,
-    globalState,
-    lifecycleCallbacks,
-  });
-}

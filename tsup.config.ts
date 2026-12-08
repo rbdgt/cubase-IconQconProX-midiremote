@@ -52,6 +52,7 @@ function exportScript(builtFile: string, vendor: string, device: string) {
 interface DiscoveredSurface {
   vendor: string;
   device: string;
+  type: string;
   isExample: boolean;
   definitionPath: string;
 }
@@ -74,6 +75,7 @@ function discoverSurfaces(): DiscoveredSurface[] {
     const docblock = parse(extract(readFileSync(definitionPath, "utf-8"))) as {
       vendor?: string;
       device?: string;
+      type?: string;
       example?: string | boolean;
     };
     if (!docblock.vendor || !docblock.device) {
@@ -83,6 +85,7 @@ function discoverSurfaces(): DiscoveredSurface[] {
     surfaces.push({
       vendor: docblock.vendor,
       device: docblock.device,
+      type: docblock.type ?? "simple",
       isExample: String(docblock.example) === "true",
       definitionPath,
     });
@@ -160,6 +163,10 @@ const matching = discovered.filter((surface) => {
   return ONLY === deviceFolder || ONLY === `${vendorFolder}_${deviceFolder}`;
 });
 
-export default defineConfig(
-  ONLY ? matching.map(makeSurfaceConfig) : [proxConfig, ...matching.map(makeSurfaceConfig)],
-);
+// Only `simple` surfaces are built from the generic entry. `mcu` surfaces (the Pro X) are composed
+// through src/index.ts for now; they become generic builds once the MCU engine is fully wired.
+const simpleBuilds = matching
+  .filter((surface) => surface.type === "simple")
+  .map(makeSurfaceConfig);
+
+export default defineConfig(ONLY ? simpleBuilds : [proxConfig, ...simpleBuilds]);
