@@ -1,0 +1,189 @@
+# Pro X — Functionality Checklist (migration spec)
+
+Purpose: capture **everything the current Pro X script does**, so the unified engine + a Pro X
+definition can be validated against it. This is the acceptance spec for the `feat/unify-engine`
+migration. It describes *required behavior*, independent of how it is implemented.
+
+Legend: `[ ]` to verify on hardware · `[API]` = limited by the MIDI Remote API (not a bug) ·
+`[?]` = suspicious / known problem area (see `prox-bug-log.md`).
+
+Target hardware: **iCON QCon Pro X** (main) + optional **QCon Pro XS** extenders, MCU protocol.
+
+---
+
+## 1. Driver, ports & devices
+
+- [ ] One device driver: vendor `iCON`, device `QCon Pro X`.
+- [ ] MIDI input + output port per physical device.
+- [ ] Port auto-detection by name:
+  - main: input/output name starts with `iCON QCON Pro X `
+  - extender N: input/output name starts with `iCON QCON XS{N}`
+- [ ] Config `devices` selects which units are present (e.g. `["extender","main"]`); each unit
+  owns 8 mixer channels; channel index continues across units.
+- [ ] Supports single main unit and main + N extenders.
+
+## 2. Channel strips (8 per device)
+
+### 2.1 Push encoders
+- [ ] Encoder rotation drives the current encoder-assignment parameter (value binding).
+- [ ] LED ring reflects value; ring display mode follows the active assignment
+  (single-dot / boost-cut / wrap / spread).
+- [ ] Encoder push: toggles the assignment's push parameter (e.g. EQ band on/off, send on/off),
+  or runs an assignment-specific push action; shift+push resets to a known default where defined.
+- [ ] LED ring reset when the channel becomes unassigned.
+- [ ] Encoder assignment page changes update the encoder value bindings (see §5).
+
+### 2.2 Scribble strip (dual-row LCD per channel)
+- [ ] Row shows **track name** (lower row by default because `flipDisplayRowsByDefault`).
+- [ ] Shows **parameter name** and, while a value changes, the **parameter value** (timed revert).
+- [ ] Shows **push parameter value** briefly when an encoder is pushed.
+- [ ] Secondary row shows **meter peak level**, or **fader parameter name/value** while the fader
+  is touched (when `hasSecondaryScribbleStrips`).
+- [ ] Names abbreviated/centered/padded to the display width; non-ASCII stripped.
+- [ ] Display rows can be **flipped** (Shift + Display Name/Value).
+- [ ] Unassigned channel => display cleared.
+
+### 2.3 VU meter (per channel)
+- [ ] Meter level from host VU, scaled to the hardware's 12-segment range, with peak.
+- [ ] Meter refresh keeps LEDs from dimming (periodic resend).
+- [ ] Cleared when channel unassigned by banking.
+- [ ] Channel-meter enable/disable and overload-clear respected.
+
+### 2.4 Channel buttons
+- [ ] Record / Solo / Mute / Select: value bindings with LEDs (toggle).
+- [ ] LED turns off when the channel becomes unassigned.
+- [ ] Solo Defeat LED reflects solo state `[API]` (no host value — see bug log).
+
+### 2.5 Faders
+- [ ] Motorized fader bound to channel volume; host drives motor.
+- [ ] Touch sensitivity; moving a touched fader writes automation; motor respects touch.
+- [ ] Fader movement tone-down (no duplicate motor messages).
+- [ ] Fader goes down/clears when channel unassigned.
+
+## 3. Master section (main unit only)
+
+- [ ] **Main fader**: selected by config — either the main mix bus volume, or the Control Room
+  main level (`mapMainFaderToControlRoom`). Motorized + touch.
+- [ ] **Master display**: shows `MASTER`, meter peak, and fader parameter name/value on touch.
+- [ ] **Main VU meters** L/R driven by the main channel VU.
+- [ ] **Jog wheel**: Jog vs Scrub mode (Scrub button toggles), jog left/right via Transport
+  commands; in Zoom mode can zoom (`disableJogWheelZoom` turns this off).
+- [ ] **Display LEDs**: SMPTE / Beats reflect the active time format; Solo LED.
+
+## 4. Function buttons (F1–F16)
+
+- [ ] 16 function buttons across **two layers** (F1–F8 normal, F9–F16 on layer 2).
+- [ ] Unassigned by default so they appear in the MIDI Remote editor for user mapping.
+- [ ] Both layers surface as individual buttons in the editor.
+
+## 5. Encoder assignments
+
+Assignment buttons: `Track`, `Send`, `Pan`, `Plug-In`, `EQ`, `Instrument`. Selecting one activates
+its page group; page number shows on the segment display (Assignment display); single-page
+assignments leave it blank.
+
+- [ ] **Track**: Monitor, Pre-Gain, Phase, Low-Cut (freq/enable), High-Cut (freq/enable), Selected
+  Track Quick Controls.
+- [ ] **Send**: Send levels/enable (8), Send Pre/Post, Cue 1–4 send level/enable (if host supports).
+- [ ] **Pan**: pan per channel; push resets pan (`resetPanOnEncoderPush`) instead of toggling
+  monitor, when configured.
+- [ ] **Plug-In**: follows the focused plugin window; parameter pages of the focused insert.
+- [ ] **EQ**: EQ bands 1&2 then 3&4; push toggles band enable (gain push inverts gain).
+- [ ] **Instrument**: page 1 = VST quick controls; then channel-strip Gate/Compressor/Tools/
+  Saturation/Limiter (push last encoder toggles effect bypass).
+- [ ] Channel Left/Right navigate encoder **parameter pages** (`mapChannelButtonsToParameterPageNavigation`);
+  Shift + Channel Left/Right move the **fader bank** by one. `[?]` (see bug log — button binding overlap)
+
+## 6. Transport & locators
+
+- [ ] Rewind / Forward (Shift => Return to Zero / Go to End).
+- [ ] Stop / Play / Record (toggle states).
+- [ ] Cycle toggle; Punch (Auto Punch In) `[API]` LED.
+- [ ] Markers: previous / insert / next.
+- [ ] Locators: left / right (Shift => set left / set right locator).
+- [ ] Time display (primary locator) mirrored to the segment display.
+
+## 7. Navigation
+
+- [ ] Bank Left / Right (Shift+Bank Left => reset to first bank).
+- [ ] Channel Left / Right (see encoder page nav above).
+- [ ] Direction pad: Navigate Up/Down/Left/Right; center toggles Zoom mode (Zoom out/in).
+- [ ] Shift+Display flips scribble rows.
+
+## 8. Automation / utility / modify buttons
+
+- [ ] Automation Read / Write toggles (selected track).
+- [ ] "Sends" button => mouse value control mode (see §9).
+- [ ] Project (bring to front), Mixer (open), Motor (enable/disable fader motors).
+- [ ] Modify: Undo / Redo (Shift+Undo => History), Save (Shift => Save New Version), Revert.
+- [ ] Utility: Instrument/Main => MixConsole history undo/redo; Solo Defeat (Shift => Unmute All) `[API]`.
+- [ ] Edit: Edit Channel Settings (Shift => Close All Plug-in Windows).
+
+## 9. Mouse value control mode
+
+- [ ] "Sends" button toggles a sub-page where the **jog wheel + rightmost encoder** control the
+  value currently **under the mouse cursor** (CC121 "AI knob" style).
+- [ ] LED indicates active mode; encoder LED ring single-dot in this mode `[API]`.
+
+## 10. Shift behavior (sub-pages)
+
+- [ ] Holding Shift switches a "Control Buttons" sub-page (alt commands) and lights shiftable LEDs.
+- [ ] All Shift-modified behaviors in §6–§8 verified.
+
+## 11. Foot controls
+
+- [ ] Foot switch 1 (note 0x66) and foot switch 2 (note 0x67) mapped/exposed.
+- [ ] Expression pedal (CC 0x2E, absolute) exposed.
+
+## 12. Segment display
+
+- [ ] Time display: shows transport time, grouped/padded per the display.
+- [ ] Assignment display: shows current encoder parameter page number (blank if single page).
+- [ ] Cleared on deactivation.
+
+## 13. Configuration options (script config)
+
+- [ ] `devices` — which units are present.
+- [ ] `enableAutoSelect` — auto-select channel on fader/encoder touch (used in EncoderPage).
+- [ ] `mapMainFaderToControlRoom` — main fader drives Control Room level.
+- [ ] `resetPanOnEncoderPush` — pan push resets pan.
+- [ ] `channelVisibility` — which channel types appear in the mixer bank.
+- [ ] `flipDisplayRowsByDefault` — initial scribble row order.
+- [ ] `disableJogWheelZoom` — disable jog zoom in zoom mode.
+- [ ] `mapChannelButtonsToParameterPageNavigation` — channel buttons navigate encoder pages.
+- [ ] `deviceConfig`: `hasSecondaryScribbleStrips`, `maximumMeterValue`.
+- [API] `setFollowVisibility(true)` is set, but visibility presets do not retarget the mixer bank.
+
+## 14. Lifecycle
+
+- [ ] On activation: reset all LEDs; (motors enabled).
+- [ ] On deactivation: clear displays, send faders down, reset LEDs and encoder rings.
+
+## 15. Known MIDI Remote API limitations (expected, not regressions)
+
+- [ ] Punch LED on Auto Punch In — no host value.
+- [ ] Solo Defeat LED in solo mode — no host value.
+- [ ] Channel visibility presets don't retarget bank assignments.
+- [ ] Mouse value mode: encoder LED ring not single-dot.
+- [ ] "Track" assignment lacks input/output bus pages; "Send" lacks bus page; Pan lacks vertical pan.
+- [ ] Master volume LEDs mono only (hardware).
+
+## 16. Sign-off procedure (hardware)
+
+When the unit is available, for the migrated Pro X vs the current build:
+1. Load each script in turn (Reload Scripts). Confirm the device is detected (ports).
+2. Walk §1–§14 above; tick items that match the current build.
+3. Log any `[?]` divergence and any *new* bug in `prox-bug-log.md` with: area, expected (current
+   build), actual (new build), repro steps.
+4. Fix regressions on the new base first; only then investigate pre-existing bugs.
+5. Cut over to the new build once §1–§14 pass (limitations in §15 accepted).
+
+## 17. Migration notes (implementation hints, not requirements)
+
+- Current implementation maps each surface element to fixed MCU notes/CCs; the migrated definition
+  must preserve the exact mapping (see `src/midi/index.ts` binding tables).
+- Encoder pages live in `src/mapping/encoders/page-configs.ts`; keep them as reusable configs.
+- The `CONFIGURATION` prepend is dropped in the migration; these options move into the Pro X
+  definition's `options`.
+
+

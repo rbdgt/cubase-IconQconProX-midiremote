@@ -1,4 +1,5 @@
-import { MidiRemoteApi, runSimpleSurface } from "./simple";
+import { MidiRemoteApi } from "./core";
+import { runSimpleSurface } from "./simple";
 import { SimpleSurfaceDefinition } from "/surfaces/types";
 
 /**
@@ -10,3 +11,4 @@ export function runSurface(api: MidiRemoteApi, definition: SimpleSurfaceDefiniti
 }
 
 export type { MidiRemoteApi };
+
