@@ -1,11 +1,15 @@
-import { config } from "./config";
 import { BooleanContextVariable, ObservableContextVariable } from "/util";
 
-/** Declares some global context-dependent variables that (may) affect multiple devices */
-export const createGlobalState = () => ({
+/**
+ * Declares some global context-dependent variables that (may) affect multiple devices.
+ *
+ * `flipDisplayRowsByDefault` is the surface option of the same name (MCU surfaces pass it; simple
+ * surfaces leave it off).
+ */
+export const createGlobalState = (flipDisplayRowsByDefault = false) => ({
   areMotorsActive: new BooleanContextVariable(),
   isValueDisplayModeActive: new BooleanContextVariable(),
-  areDisplayRowsFlipped: new BooleanContextVariable(config.flipDisplayRowsByDefault),
+  areDisplayRowsFlipped: new BooleanContextVariable(flipDisplayRowsByDefault),
   isFlipModeActive: new BooleanContextVariable(),
   isShiftModeActive: new BooleanContextVariable<[MR_ActiveMapping]>(),
   areChannelMetersEnabled: new BooleanContextVariable(),

@@ -1,6 +1,5 @@
 import { EncoderMappingConfig } from "./EncoderMapper";
 import { EncoderMappingDependencies, EncoderPage, EncoderPageConfig } from "./EncoderPage";
-import { config } from "/config";
 import { LedButton } from "/decorators/surface-elements/LedButton";
 import { ContextVariable } from "/util";
 
@@ -96,6 +95,8 @@ export class EncoderPageGroup {
    * group has multiple pages) when Shift is held.
    */
   private bindEncoderPagesToChannelButtons(encoderPages: EncoderPage[]) {
+    const mapChannelButtons = this.dependencies.options.mapChannelButtonsToParameterPageNavigation;
+
     if (encoderPages.length > 1) {
       for (const [index, encoderPage] of encoderPages.entries()) {
         const nextEncoderPage = encoderPages.at(index + 1) ?? encoderPages[0];
@@ -104,13 +105,13 @@ export class EncoderPageGroup {
         for (const device of this.dependencies.mainDevices) {
           const buttons = device.controlSectionElements.buttons.navigation.channel;
 
-          for (const subpage of config.mapChannelButtonsToParameterPageNavigation
+          for (const subpage of mapChannelButtons
             ? [encoderPage.subPages.default, encoderPage.subPages.flip]
             : [encoderPage.subPages.defaultShift, encoderPage.subPages.flipShift]) {
             this.dependencies.page
               .makeActionBinding(
                 buttons.left.mSurfaceValue,
-                (config.mapChannelButtonsToParameterPageNavigation
+                (mapChannelButtons
                   ? previousEncoderPage.subPages.default
                   : previousEncoderPage.subPages.defaultShift
                 ).mAction.mActivate,
@@ -120,7 +121,7 @@ export class EncoderPageGroup {
             this.dependencies.page
               .makeActionBinding(
                 buttons.right.mSurfaceValue,
-                (config.mapChannelButtonsToParameterPageNavigation
+                (mapChannelButtons
                   ? nextEncoderPage.subPages.default
                   : nextEncoderPage.subPages.defaultShift
                 ).mAction.mActivate,

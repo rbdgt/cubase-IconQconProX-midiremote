@@ -2,6 +2,7 @@ import { EncoderMappingDependencies, EncoderPageConfig } from "./EncoderPage";
 import { EncoderPageGroup } from "./EncoderPageGroup";
 import { LedButton } from "/decorators/surface-elements/LedButton";
 import { Device, MainDevice } from "/devices";
+import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { SegmentDisplayManager } from "/midi/managers/SegmentDisplayManager";
 import { GlobalState } from "/state";
 
@@ -28,6 +29,7 @@ export class EncoderMapper {
     mixerBankChannels: MR_MixerBankChannel[],
     segmentDisplayManager: SegmentDisplayManager,
     globalState: GlobalState,
+    options: McuSurfaceOptions,
   ) {
     const mainDevices = devices.filter((device) => device instanceof MainDevice) as MainDevice[];
 
@@ -43,6 +45,7 @@ export class EncoderMapper {
       channelTextManagers: devices.flatMap((device) => device.lcdManager.channelTextManagers),
       segmentDisplayManager,
       globalState,
+      options,
     };
   }
 

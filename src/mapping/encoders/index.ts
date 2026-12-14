@@ -1,7 +1,7 @@
 import { EncoderMapper, EncoderMappingConfig } from "./EncoderMapper";
 import * as pageConfigs from "./page-configs";
-import { deviceConfig } from "/config";
 import { Device, MainDevice } from "/devices";
+import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { SegmentDisplayManager } from "/midi/managers/SegmentDisplayManager";
 import { GlobalState } from "/state";
 
@@ -11,6 +11,7 @@ export function bindEncoders(
   mixerBankChannels: MR_MixerBankChannel[],
   segmentDisplayManager: SegmentDisplayManager,
   globalState: GlobalState,
+  options: McuSurfaceOptions,
 ) {
   const encoderMapper = new EncoderMapper(
     page,
@@ -18,6 +19,7 @@ export function bindEncoders(
     mixerBankChannels,
     segmentDisplayManager,
     globalState,
+    options,
   );
 
   const selectAssignButtons = (device: MainDevice) =>
@@ -29,7 +31,7 @@ export function bindEncoders(
     // Pan (Defining Pan first so it is activated by default)
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).pan,
-      pages: [pageConfigs.pan],
+      pages: [pageConfigs.pan(options.resetPanOnEncoderPush)],
     },
 
     // Track
@@ -78,8 +80,8 @@ export function bindEncoders(
     },
   ];
 
-  if (deviceConfig.configureEncoderMappings) {
-    encoderMappingConfigs = deviceConfig.configureEncoderMappings(encoderMappingConfigs, page);
+  if (options.configureEncoderMappings) {
+    encoderMappingConfigs = options.configureEncoderMappings(encoderMappingConfigs, page);
   }
 
   encoderMapper.applyEncoderMappingConfigs(encoderMappingConfigs);

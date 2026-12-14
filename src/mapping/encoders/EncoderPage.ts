@@ -1,8 +1,8 @@
 import { EncoderPageGroup } from "./EncoderPageGroup";
-import { config } from "/config";
 import { EncoderDisplayMode, LedPushEncoder } from "/decorators/surface-elements/LedPushEncoder";
 import { ChannelSurfaceElements, ControlSectionButtons } from "/device-configs";
 import { MainDevice } from "/devices";
+import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { SegmentDisplayManager } from "/midi/managers/SegmentDisplayManager";
 import { EncoderParameterNameBuilder } from "/midi/managers/lcd";
 import { ChannelTextManager } from "/midi/managers/lcd/ChannelTextManager";
@@ -95,6 +95,7 @@ export interface EncoderMappingDependencies {
   channelTextManagers: ChannelTextManager[];
   segmentDisplayManager: SegmentDisplayManager;
   globalState: GlobalState;
+  options: McuSurfaceOptions;
 }
 
 export class EncoderPage {
@@ -234,7 +235,7 @@ export class EncoderPage {
         this.subPages.defaultShift,
       ]);
 
-      if (config.enableAutoSelect) {
+      if (this.dependencies.options.enableAutoSelect) {
         this.makeMultiSubPageValueBinding(
           fader.mTouchedValue,
           mSelected,
@@ -268,7 +269,7 @@ export class EncoderPage {
         this.subPages.flip,
         this.subPages.flipShift,
       ]);
-      if (config.enableAutoSelect) {
+      if (this.dependencies.options.enableAutoSelect) {
         this.makeMultiSubPageValueBinding(
           fader.mTouchedValue,
           mSelected,
