@@ -173,8 +173,12 @@ definition on the MCU engine, built by one generic build path.
 The migration and the S1–S7/C4 bug round are complete and hardware-validated; the cut-over (device
 name `iCON QCon Pro X`) is done and `feat/unify-engine` is merged into `main`.
 
-1. **Deferred features:** `docs/api-1.3-opportunities.md` (`canPerform()` for the `[API]`-limited
-   buttons, DirectAccess value conversion for numeric readouts, `mPluginManager`).
+1. **Deferred 1.3 features** — the API probe ran on hardware on 2026-12-14 (Cubase 16.0.5); results
+   recorded in `docs/api-1.3-opportunities.md` ("Probe results"). `canPerform()`, DirectAccess
+   (object tree/parameters/process↔plain conversion) and `mPluginManager` (insert `Slot` objects,
+   `Default` collection with 269 entries) all work. Next: implement the chosen feature (candidates:
+   `canPerform` gating, DirectAccess numeric readouts, plugin browser on the Plug-In page).
+   The temporary probe lives on local branch `probe/api13` (not merged; `main` is clean).
 2. **Optional cleanup:** delete the merged branches (`feat/unify-engine`, `feat/surface-factory`,
    `fix/restore-device-configs`, `NEXT`) locally and on origin.
 

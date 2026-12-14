@@ -32,19 +32,54 @@ those already exist in Cubase 14's 1.2 type definitions (same line numbers), i.e
   applied in `src/engine/core.ts` (`applyPlatformFilter`) and used by every engine. The Pro X
   definitions don't set one (the hardware exists on both platforms).
 
-## Candidates (not started)
+## Probe results (2026-12-14, Cubase 16.0.5, Pro X + Pro XS)
 
-1. **`MR_CommandBinding.canPerform()`** — Cubase edition dependent commands (e.g.
-   `Edit » Deactivate All Solo`, `Edit » Unmute All`, cue sends) could be skipped instead of bound
-   blindly, and a binding's availability could drive the corresponding LED. Relates to bug-log
-   B1/B2/B5 (`[API]` items) and to `mapCommands` in `src/mapping/presets.ts`.
-2. **DirectAccess parameter introspection** — `convertParameterProcessValueToPlain()` would allow
-   real numeric readouts (e.g. pan `-100…+100`, gain in dB) instead of relying on host display
-   strings; `getParameterProcessValueType()` / `isParameterAutomatable()` could filter encoder
-   assignments per parameter. Affects `ChannelTextManager` and `mapping/encoders/page-configs.ts`.
-3. **`mPluginManager`** — browse/assign plugins on an insert slot from the surface (Page group
-   “Plug-In”), or show the plugin collection of the focused slot.
-4. **`getObjectTypeName()`** — runtime self-checks/logging when a mapping target is unexpected.
+A temporary probe (branch `probe/api13`, `src/engine/mcu/probe.ts`; not merged) logged `[prox-probe]`
+lines to the Cubase Script Console from `page.mOnActivate = (context, mapping) => …` on real hardware:
+
+- **`MR_CommandBinding.canPerform(mapping)`** works. Results:
+  `Edit/Deactivate All Solo` → true, `Edit/Unmute All` → true, `Transport/Auto Punch In` → true,
+  `MixConsole History/Undo MixConsole Step` → true, `Zoom/Zoom In` → true, but
+  **`Channel & Track Visibility/Channel and Rack Configuration 1` → false** (the visibility-preset
+  commands — a real example of a command that can be unavailable).
+- **`MR_HostObjectDirectAccess`** works on `page.mHostAccess.mTrackSelection.mMixerChannel`:
+  `makeDirectAccess(obj)` + `activate(mapping)`; `getBaseObjectID(mapping)` equals the object's
+  `getRuntimeID(mapping)` (3327 for the selected track). The base object (`type=AudioChannel`,
+  title/uniqueName/uniqueIDString) has **9 child objects** (`Quick Controls`, `InputFilter`,
+  `Panner`, `Inserts`, `Modulators`, `Strips`, `Sends`, `Foldbacks`, `DirectRouting`) and **40
+  parameters**: `getParameterTagByIndex` → tag, `getParameterTitle`, `getParameterDisplayValue`,
+  `getParameterDisplayUnits`, `getParameterProcessValueType` (`continuous`/`discrete`),
+  `isParameterAutomatable`, `getParameterProcessValue` (0..1) and
+  `convertParameterProcessValueToPlain`. Example: tag 1025 `Volume` → display `-4.20`, units `dB`,
+  continuous, automatable. `convertParameterPlainToProcessValue` round-trips (0→0, 0.5→0.5, 1→1 on
+  the probed parameter).
+- **`mPluginManager`** works on the `Slot` objects (children of the `Inserts` child object, titles
+  "1".."8"): `getNumberOfPluginCollections` = 1, `getPluginCollectionByIndex(0)` = `"Default"` with
+  **269 entries** (`mPluginName`, `mPluginVendor`, `mPluginUID`, `mCollectionPath`),
+  `getIndexOfDefaultPluginCollection`/`getIndexOfActivePluginCollection` = 0.
+- **Gotchas learned:**
+  - `page.mOnActivate = (context, mapping) => …` works and fires on mapping activation, **but
+    reading `page.mOnActivate` back throws `Error: DukValue is uninitialized (line 112)`** (the
+    engine aborts the script load there) — never read host callback slots back.
+  - The Script Console ("Script Messages") has tabs *All Messages / Error Messages / Log Messages*;
+    `console.log` output appears under *Log Messages*.
+  - Host version: `mDefaults.getAppName()` + `mDefaults.mAppVersion.getVersionString()` (there is
+    no `mDefaults.getVersionString()`).
+
+## Candidates (verified feasible by the probe; not started)
+
+1. **`MR_CommandBinding.canPerform()`** — gate/skip unavailable commands at runtime (probe showed
+   `Channel and Rack Configuration 1` can be false), e.g. via a `mapCommands` option in
+   `src/mapping/presets.ts`; relates to bug-log B1/B2/B5 (`[API]` items). Small.
+2. **DirectAccess parameter introspection** — numeric readouts via
+   `convertParameterProcessValueToPlain()` / `getParameterDisplayUnits()`, and possibly
+   `getParameterProcessValueType()` / `isParameterAutomatable()` to tailor encoder pages. Affects
+   `ChannelTextManager` and `mapping/encoders/page-configs.ts`. Medium.
+3. **`mPluginManager`** — browse the plugin collections (`Default`, 269 entries) of the insert slots
+   (`Slot` objects under the `Inserts` child) on the Plug-In encoder page and load/reset a plugin via
+   `trySetSlotPlugin(…, pluginUID, dontAskDiscard)` / `resetSlotPlugin`. Larger; needs UX decisions.
+4. **`getObjectTypeName()`** — runtime self-checks/logging when a mapping target is unexpected;
+   the probe showed type names like `AudioChannel`, `Inserts`, `Slot`. Tiny.
 
 ## Compatibility statement
 
