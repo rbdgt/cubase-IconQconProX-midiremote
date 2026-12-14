@@ -10,6 +10,11 @@ if (!vendor || !device) {
   process.exit(1);
 }
 
+if (type !== "simple" && type !== "mcu") {
+  console.error(`Unknown surface type "${type}". Use "simple" or "mcu".`);
+  process.exit(1);
+}
+
 const slug = (value) =>
   value
     .trim()
@@ -27,7 +32,7 @@ if (existsSync(definitionPath)) {
 
 mkdirSync(directory, { recursive: true });
 
-const template = `/**
+const simpleTemplate = `/**
  * @vendor ${vendor}
  * @device ${device}
  * @type ${type}
@@ -71,6 +76,47 @@ export default defineSurface({
   },
 });
 `;
+
+/**
+ * MCU-protocol surfaces (Mackie Control: QCon Pro X / Pro XS style). The engine supplies the whole
+ * 8-channel + master-section mapping; the definition only declares identity, port detection and
+ * options. See src/surfaces/icon_qcon-pro-x-v2/definition.ts for a real example.
+ */
+const mcuTemplate = `/**
+ * @vendor ${vendor}
+ * @device ${device}
+ * @type mcu
+ */
+
+import type { McuSurfaceDefinition } from "/engine/mcu";
+import { defaultMcuOptions } from "/engine/mcu/options";
+
+/**
+ * ${vendor} ${device} — driven by the MCU engine.
+ */
+const definition: McuSurfaceDefinition = {
+  meta: { vendor: ${JSON.stringify(vendor)}, device: ${JSON.stringify(device)} },
+  engine: "mcu",
+
+  // TODO: match your hardware's MIDI port names (and add \`platform\` if they are OS-specific).
+  detection: {
+    main: { input: ${JSON.stringify(device)}, match: "contains" },
+    // Extender units are numbered 1..n from left to right.
+    extender: (index) => ({ input: ${JSON.stringify(device)} + " XS" + index, match: "contains" }),
+  },
+
+  // \`defaultMcuOptions\` holds the Pro X defaults — override whatever differs for this hardware.
+  // TODO: list the physical units you own, e.g. ["main"] or ["extender", "main"].
+  options: { ...defaultMcuOptions, devices: ["main"] },
+
+  // Optional: extra host mappings on top of the standard MCU mapping.
+  // enhanceMapping({ page, devices, globalState }) {},
+};
+
+export default definition;
+`;
+
+const template = type === "mcu" ? mcuTemplate : simpleTemplate;
 
 writeFileSync(definitionPath, template);
 console.log(`Created ${definitionPath}`);

@@ -1,8 +1,8 @@
 import { SegmentDisplayManager } from "./managers/SegmentDisplayManager";
 import { sendChannelMeterMode, sendGlobalMeterModeOrientation, sendMeterLevel } from "./util";
-import { config, deviceConfig } from "/config";
 import { MidiOutputPort } from "/decorators/MidiOutputPort";
 import { Device, MainDevice } from "/devices";
+import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { GlobalState } from "/state";
 import { ContextVariable, LifecycleCallbacks, makeTimerUtils, TimerUtils } from "/util";
 
@@ -10,7 +10,8 @@ export function bindDevicesToMidi(
   devices: Device[],
   globalState: GlobalState,
   lifecycleCallbacks: LifecycleCallbacks,
-  timerUtils: TimerUtils
+  timerUtils: TimerUtils,
+  options: McuSurfaceOptions,
 ) {
   const segmentDisplayManager = new SegmentDisplayManager(devices);
   
@@ -21,7 +22,13 @@ export function bindDevicesToMidi(
 
   for (const device of devices) {
     bindLifecycleEvents(device, lifecycleCallbacks);
-    bindChannelElements(device, globalState, timerUtils, lifecycleCallbacks);
+    bindChannelElements(
+      device,
+      globalState,
+      timerUtils,
+      lifecycleCallbacks,
+      options.hasSecondaryScribbleStrips,
+    );
     if (device instanceof MainDevice) {
       bindControlSectionElements(device, globalState, timerUtils, lifecycleCallbacks);
     }
@@ -121,7 +128,7 @@ function bindVuMeter(
   };
 }
 
-function bindChannelElements(device: Device, globalState: GlobalState, timerUtils: TimerUtils, lifecycleCallbacks: LifecycleCallbacks) {
+function bindChannelElements(device: Device, globalState: GlobalState, timerUtils: TimerUtils, lifecycleCallbacks: LifecycleCallbacks, hasSecondaryScribbleStrips: boolean) {
   const ports = device.ports;
 
   for (const [channelIndex, channel] of device.channelElements.entries()) {
@@ -179,7 +186,7 @@ function bindChannelElements(device: Device, globalState: GlobalState, timerUtil
       setIsMeterUnassigned(context, isUnassigned);
     };
 
-    if (deviceConfig.hasSecondaryScribbleStrips && channel.scribbleStrip.meterPeakLevel) {
+    if (hasSecondaryScribbleStrips && channel.scribbleStrip.meterPeakLevel) {
       channel.scribbleStrip.meterPeakLevel.mOnDisplayValueChange = (context, value) => {
         if (!value || value.trim() === "") {
           channelTextManager.onMeterPeakLevelChange(context, "       ");

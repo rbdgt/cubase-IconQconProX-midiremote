@@ -1,7 +1,7 @@
 import { bindControlSection, bindMouseValueControl } from "./control";
 import { bindEncoders } from "./encoders";
-import { config } from "/config";
 import { Device, MainDevice } from "/devices";
+import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { SegmentDisplayManager } from "/midi/managers/SegmentDisplayManager";
 import { GlobalState } from "/state";
 import { ContextVariable, LifecycleCallbacks } from "/util";
@@ -12,6 +12,7 @@ export function makeHostMapping(
   segmentDisplayManager: SegmentDisplayManager,
   globalState: GlobalState,
   lifecycleCallbacks: LifecycleCallbacks,
+  options: McuSurfaceOptions,
 ) {
   // Mixer channels
   const mixerBankZone = page.mHostAccess.mMixConsole.makeMixerBankZone();
@@ -26,7 +27,7 @@ export function makeHostMapping(
     input: "Input",
     output: "Output",
   })) {
-    if (!config.channelVisibility[configName]) {
+    if (!options.channelVisibility[configName]) {
       mixerBankZone[`exclude${methodNamePart}Channels`]();
     }
   }
@@ -118,7 +119,7 @@ export function makeHostMapping(
       // Main Fader
       page.makeValueBinding(
         controlSectionElements.mainFader.mSurfaceValue,
-        config.mapMainFaderToControlRoom
+        options.mapMainFaderToControlRoom
           ? page.mHostAccess.mControlRoom.mMainChannel.mLevelValue
           : mainChannel.mValue.mVolume,
       );
@@ -131,11 +132,11 @@ export function makeHostMapping(
       }
 
       // Display buttons, 1-8, Modify, Automation, Utility, Transport, Navigation, Jog wheel
-      bindControlSection(page, device, mixerBankZone, globalState);
+      bindControlSection(page, device, mixerBankZone, globalState, options);
     }
   }
 
-  bindEncoders(page, devices, mixerBankChannels, segmentDisplayManager, globalState);
+  bindEncoders(page, devices, mixerBankChannels, segmentDisplayManager, globalState, options);
 
   // Sends button (control value under cursor) – this has to be bound after encoders, as it binds an
   // encoder itself which would be masked by later encoder bindings otherwise.

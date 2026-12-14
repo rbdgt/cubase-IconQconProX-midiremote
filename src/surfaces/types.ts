@@ -38,6 +38,12 @@ export interface AuthoredElement<E = any> {
 /** How detected MIDI port names are compared against the expected names. */
 export type DetectionMatch = "equals" | "contains" | "startsWith" | "endsWith";
 
+/**
+ * Host platform a detection unit is restricted to (MIDI Remote API 1.3
+ * `MR_DetectionUnitPlatformFilter`). Requires Cubase / Nuendo 16.
+ */
+export type DetectionPlatform = "windows" | "macos" | "notWindows" | "notMacos";
+
 /** The port-name detection rule for a surface. */
 export interface DetectionSpec {
   /** Expected input port name (or fragment). */
@@ -46,6 +52,11 @@ export interface DetectionSpec {
   output?: string;
   /** Comparison mode. Defaults to `"contains"`. */
   match?: DetectionMatch;
+  /**
+   * Restrict detection to a host platform. Applied per detection unit (API 1.3+), so for
+   * multi-unit surfaces the main unit's platform applies to every unit's port pair.
+   */
+  platform?: DetectionPlatform;
 }
 
 /** Everything a surface's `map()` callback receives. */
@@ -62,6 +73,8 @@ export interface SurfaceMapContext<E = any> {
  */
 export interface SimpleSurfaceDefinition<E = any> {
   meta: { vendor: string; device: string };
+  /** Engine discriminator. Omitted or `"simple"` selects the simple surface engine. */
+  engine?: "simple";
   detection: DetectionSpec;
   /** Creates the surface elements. Return any structure of authored elements. */
   surface: (surface: MR_DeviceSurface) => E;

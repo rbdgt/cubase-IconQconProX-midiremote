@@ -3,6 +3,7 @@ import { LedButton } from "../decorators/surface-elements/LedButton";
 import { TouchSensitiveMotorFader } from "../decorators/surface-elements/TouchSensitiveFader";
 import { LedPushEncoder } from "../decorators/surface-elements/LedPushEncoder";
 import { GlobalState } from "/state";
+import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { TimerUtils, createElements } from "/util";
 
 // Single source of truth for channel strip UI dimensions
@@ -24,6 +25,7 @@ export class ExtenderDevice extends Device {
     firstChannelIndex: number,
     surfaceXPosition: number,
     portIndex: number,
+    options: McuSurfaceOptions,
   ) {
     const channelElements = createElements(8, (index) => {
       const currentX = surfaceXPosition + index * ChannelLayout.width;
@@ -54,6 +56,6 @@ export class ExtenderDevice extends Device {
     });
 
     const extenderWidth = (8 * ChannelLayout.width) + 3.1;
-    super(driver, firstChannelIndex, { width: extenderWidth, channelElements }, globalState, timerUtils, true, portIndex);
+    super(driver, firstChannelIndex, { width: extenderWidth, channelElements }, globalState, timerUtils, true, portIndex, options);
   }
 }

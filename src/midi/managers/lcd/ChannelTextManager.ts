@@ -1,7 +1,6 @@
 // @ts-expect-error No type defs available
 import abbreviate from "abbreviate";
 import { EncoderParameterNameBuilder } from ".";
-import { deviceConfig } from "/config";
 import { GlobalState } from "/state";
 import { ContextVariable, TimerUtils } from "/util";
 
@@ -81,7 +80,8 @@ export class ChannelTextManager {
     private globalState: GlobalState,
     private timerUtils: TimerUtils,
     private sendText: (context: MR_ActiveDevice, row: number, text: string) => void,
-    channelWidth: number = 5
+    channelWidth: number = 5,
+    private hasSecondaryScribbleStrips = false,
   ) {
     this.channelWidth = channelWidth;
 
@@ -90,7 +90,7 @@ export class ChannelTextManager {
     globalState.areDisplayRowsFlipped.addOnChangeCallback(this.updateTrackTitleDisplay.bind(this));
     globalState.selectedTrackName.addOnChangeCallback(this.onSelectedTrackChange.bind(this));
 
-    if (deviceConfig.hasSecondaryScribbleStrips) {
+    if (this.hasSecondaryScribbleStrips) {
       globalState.isShiftModeActive.addOnChangeCallback(this.updateIsFaderParameterDisplayed.bind(this));
     }
   }
@@ -150,7 +150,7 @@ export class ChannelTextManager {
   }
 
   private updateSecondaryTrackTitleDisplay(context: MR_ActiveDevice) {
-    if (deviceConfig.hasSecondaryScribbleStrips) {
+    if (this.hasSecondaryScribbleStrips) {
       this.sendText(
         context,
         2,
@@ -173,7 +173,7 @@ export class ChannelTextManager {
   }
 
   private updateSupplementaryInfo(context: MR_ActiveDevice) {
-    if (deviceConfig.hasSecondaryScribbleStrips) {
+    if (this.hasSecondaryScribbleStrips) {
       var textToShow = this.isFaderParameterDisplayed.get(context)
         ? this.faderParameterValue.get(context)
         : this.meterPeakLevel.get(context);

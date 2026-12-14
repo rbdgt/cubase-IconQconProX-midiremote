@@ -9,6 +9,7 @@ import { GlobalState } from "../state";
 import { TimerUtils, createElements, applyDefaultsFactory } from "../util";
 import { ControlSectionSurfaceElements, ControlSectionSurfaceElementsDefaultsFactory } from "../device-configs";
 import { ChannelLayout } from "./ExtenderDevice";
+import type { McuSurfaceOptions } from "/engine/mcu/options";
 
 export interface QConCustomElements extends Record<string, any> {
   functionLayer2: LedButton[];
@@ -28,6 +29,7 @@ export class MainDevice extends Device {
     firstChannelIndex: number,
     surfaceXPosition: number,
     portIndex: number,
+    options: McuSurfaceOptions,
   ) {
     // 1. Create Channel Strip Elements using shared layout
     const channelElements = createElements(8, (index) => {
@@ -58,7 +60,7 @@ export class MainDevice extends Device {
 
     const channelElementsWidth = 4 + 8 * ChannelLayout.width;
     const mainSurfaceWidth = channelElementsWidth + 24;
-    super(driver, firstChannelIndex, { width: mainSurfaceWidth, channelElements }, globalState, timerUtils, false, portIndex);
+    super(driver, firstChannelIndex, { width: mainSurfaceWidth, channelElements }, globalState, timerUtils, false, portIndex, options);
 
     // 2. Setup Master Section Text Logic
     this.masterTextManager = new ChannelTextManager(
@@ -70,7 +72,8 @@ export class MainDevice extends Device {
         const startIndex = (displayRow * 56) + 50; 
         this.lcdManager.sendText(ctx, startIndex, txt.substring(0, 6), true); 
       },
-      6 
+      6,
+      options.hasSecondaryScribbleStrips,
     );
     this.masterMeterPeakLevel = surface.makeCustomValueVariable("Master Meter Peak Level");
 

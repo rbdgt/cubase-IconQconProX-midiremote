@@ -5,7 +5,6 @@ import {
   EncoderPage,
   EncoderPageConfig,
 } from "./EncoderPage";
-import { config } from "/config";
 import { EncoderDisplayMode, LedPushEncoder } from "/decorators/surface-elements/LedPushEncoder";
 import { createElements } from "/util";
 
@@ -18,7 +17,7 @@ const invertEncoderValueIfOneOrZero = (context: MR_ActiveDevice, encoder: LedPus
   }
 };
 
-export const pan: EncoderPageConfig = {
+export const pan = (resetPanOnEncoderPush: boolean): EncoderPageConfig => ({
   name: "Pan",
   assignments: (mixerBankChannel) => ({
     displayMode: EncoderDisplayMode.BoostOrCut,
@@ -26,14 +25,14 @@ export const pan: EncoderPageConfig = {
     encoderParameterDefault: 0.5,
     pushToggleParameter: mixerBankChannel.mValue.mMonitorEnable,
     pushToggleParameterPrefix: "Mon ",
-    onPush: config.resetPanOnEncoderPush
+    onPush: resetPanOnEncoderPush
       ? (context, encoder) => {
           encoder.mEncoderValue.setProcessValue(context, 0.5);
         }
       : undefined,
   }),
   areAssignmentsChannelRelated: true,
-};
+});
 
 export const monitor: EncoderPageConfig = {
   name: "Monitor",
@@ -332,7 +331,7 @@ export const focusedInsertEffect = (
       for (const device of mainDevices) {
         const channelButtons = device.controlSectionElements.buttons.navigation.channel;
 
-        for (const subPage of config.mapChannelButtonsToParameterPageNavigation
+        for (const subPage of mappingDependencies.options.mapChannelButtonsToParameterPageNavigation
           ? [subPages.default, subPages.flip]
           : [subPages.defaultShift, subPages.flipShift]) {
           page

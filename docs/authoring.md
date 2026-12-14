@@ -4,6 +4,13 @@ This project builds one Cubase MIDI Remote **script per surface**. Each script i
 single file under `src/surfaces/<slug>/definition.ts`. The build auto-discovers every definition,
 compiles it, and (if configured) exports it straight into Cubase's `Driver Scripts` folder.
 
+> **API target: MIDI Remote API 1.3 (Cubase / Nuendo 16 and newer).** The type definitions are
+> vendored in `./.api/v1` (gitignored) and must be copied from
+> `C:\Program Files\Steinberg\Cubase 16\midiremote_factory_scripts\.api\v1\`.
+> `tsconfig.json` maps the module name onto the `.d.ts` file directly. Calls that only exist in 1.3
+> (e.g. `DetectionSpec.platform`) are **not** wrapped, so a build using them does not run on
+> Cubase 13/14. See `docs/api-1.3-opportunities.md`.
+
 ## Quick start
 
 1. Create a definition (scaffold):
@@ -76,6 +83,7 @@ present.
 | `input`  | expected input port name (or fragment)                            |
 | `output` | expected output port name (defaults to `input`)                   |
 | `match`  | `"contains"` (default) · `"equals"` · `"startsWith"` · `"endsWith"` |
+| `platform` | optional API 1.3 platform filter: `"windows"` · `"macos"` · `"notWindows"` · `"notMacos"` |
 
 ### `surface(surface)` → controls
 
@@ -134,20 +142,66 @@ They are marked `@example true`, so they build (as a smoke test) but are **not**
 
 ```
 src/surfaces/<slug>/definition.ts   one file per surface (authoring surface)
-src/surfaces/{types,kit,index}.ts   the authoring vocabulary
+src/surfaces/{types,kit,index}.ts   the authoring vocabulary (simple surfaces)
 src/mapping/presets.ts              host-mapping presets
 src/midi/bindings.ts                generic MIDI binding engine
 src/engine/simple.ts                the "simple" surface engine
-src/entry.ts                        generic bundle entry (every simple surface)
-src/index.ts                        existing full MCU Pro X script (separate legacy entry)
+src/engine/mcu/index.ts             the MCU engine (orchestration + enhanceMapping hook)
+src/engine/mcu/options.ts           McuSurfaceOptions (formerly src/config.ts)
+src/surfaces/icon_qcon-pro-x/       Pro X options (detection + McuSurfaceOptions, shared)
+src/surfaces/icon_qcon-pro-x-v2/    Pro X v2 definition (device "iCON QCon Pro X v2")
+src/engine/index.ts                 runSurface(): dispatches on the definition's `engine`
+src/entry.ts                        the single bundle entry used for every surface
 tsup.config.ts                      auto-discovers surfaces, builds + exports them
-scripts/new-device.mjs              surface scaffolder
+scripts/new-device.mjs              surface scaffolder (simple surfaces)
 ```
+
+## MCU surfaces (`@type mcu`)
+
+Hardware that speaks the Mackie Control protocol (iCON QCon Pro X / Pro XS extenders) uses the MCU
+engine instead of the simple one. Its definition carries values rather than callbacks:
+
+```ts
+/**
+ * @vendor iCON
+ * @device QCon Pro X v2
+ * @type mcu
+ */
+import type { McuSurfaceDefinition } from "/engine/mcu";
+import { proXDetection, proXOptions } from "/surfaces/icon_qcon-pro-x/options";
+
+const definition: McuSurfaceDefinition = {
+  meta: { vendor: "iCON", device: "QCon Pro X v2" },
+  engine: "mcu",
+  detection: proXDetection,   // { main: DetectionSpec, extender: (index) => DetectionSpec }
+  options: proXOptions,       // devices, channelVisibility, resetPanOnEncoderPush, …
+  // enhanceMapping({ page, devices, globalState, … }) — optional extra host mappings
+};
+export default definition;
+```
+
+`McuSurfaceOptions` (see `src/engine/mcu/options.ts`) replaces the old `src/config.ts` module and
+the `CONFIGURATION` block that used to be prepended to the built script: every option is passed
+through the engine explicitly, so a definition fully describes its surface.
+
+The Pro X keeps its options in `icon_qcon-pro-x/options.ts` (shared `detection` + `McuSurfaceOptions`)
+and has a single buildable definition, `icon_qcon-pro-x-v2`, which declares the device identity
+`iCON QCon Pro X v2`. The original script (device `iCON QCon Pro X`) is frozen in Cubase as
+`Local/icon/qcon_pro_x/` and is **no longer built** by this repository: the v2 was introduced as a
+separate device so the two can be installed side by side (only one claims the hardware's ports at a
+time). Once the v2 has passed `docs/prox-functionality-checklist.md` on hardware, delete the
+original folder. To rebuild the original identity, temporarily set `meta.device` to `"QCon Pro X"`.
+
 
 ## Roadmap / known limitations
 
-- MCU-style LED-ring encoders and touch-sensitive "touch write" are only supported by the Pro X
-  (MCU) engine, not yet the simple engine.
-- Pro X still builds from `src/index.ts` (its own entry). Migrating it to a first-class `@type mcu`
-  definition behind the generic entry is planned.
+- MCU-style LED-ring encoders and touch-sensitive "touch write" are only supported by the MCU
+  engine, not yet the simple engine.
+- `npm run new:device -- "Vendor" "Device" [simple|mcu]` scaffolds either engine. The MCU template is
+  a starting point: adjust `detection`, `options.devices` and the Pro X-centric defaults
+  (`maximumMeterValue`, `hasSecondaryScribbleStrips`) for your unit.
+- Every bundle contains both engines (the entry dispatches at runtime), so an MCU script is slightly
+  larger than it strictly needs to be.
+- API 1.3 features beyond the detection platform filter are unused — see
+  `docs/api-1.3-opportunities.md`.
 

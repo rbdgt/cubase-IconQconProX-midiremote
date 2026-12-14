@@ -11,9 +11,9 @@ import type { TouchSensitiveMotorFader } from "/decorators/surface-elements/Touc
  *
  * This module was lost during the "Stripped down and cleaned" refactoring, even though several
  * modules still import these types. It is intentionally free of runtime code and of any
- * dependencies on device-specific configuration (that now lives in `src/config.ts`), so it only
- * describes the shapes that `MainDevice`/`ExtenderDevice` produce and that the MIDI and mapping
- * layers consume.
+ * dependencies on device-specific configuration (that now lives in the surface definition, see
+ * `src/engine/mcu/options.ts`), so it only describes the shapes that
+ * `MainDevice`/`ExtenderDevice` produce and that the MIDI and mapping layers consume.
  */
 
 type SurfaceElement = LedButton | TouchSensitiveMotorFader | Lamp | JogWheel | MR_Knob;

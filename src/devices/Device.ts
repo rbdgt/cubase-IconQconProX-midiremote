@@ -1,5 +1,5 @@
 import { ChannelSurfaceElements, DeviceSurface } from "../device-configs";
-import { deviceConfig } from "/config";
+import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { MidiPortPair } from "/midi/MidiPortPair";
 import { LcdManager } from "/midi/managers/lcd";
 import { GlobalState } from "/state";
@@ -23,11 +23,12 @@ export abstract class Device {
     timerUtils: TimerUtils,
     isExtender: boolean,
     portIndex: number,
+    options: McuSurfaceOptions,
   ) {
     this.surfaceWidth = deviceSurface.width;
     this.channelElements = deviceSurface.channelElements;
 
     this.ports = new MidiPortPair(driver, isExtender, portIndex);
-    this.lcdManager = new LcdManager(this, globalState, timerUtils);
+    this.lcdManager = new LcdManager(this, globalState, timerUtils, options.hasSecondaryScribbleStrips);
   }
 }

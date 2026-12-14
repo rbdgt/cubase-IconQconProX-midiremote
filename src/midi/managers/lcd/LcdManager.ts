@@ -1,5 +1,4 @@
 import { ChannelTextManager } from "./ChannelTextManager";
-import { deviceConfig } from "/config";
 import { Device } from "/devices";
 import { GlobalState } from "/state";
 import { TimerUtils, createElements } from "/util";
@@ -21,9 +20,20 @@ export class LcdManager {
 
   channelTextManagers: ChannelTextManager[];
 
-  constructor(private device: Device, private globalState: GlobalState, timerUtils: TimerUtils) {
-    this.channelTextManagers = createElements(8, (channelIndex) => 
-      new ChannelTextManager(globalState, timerUtils, this.sendChannelText.bind(this, channelIndex))
+  constructor(
+    private device: Device,
+    private globalState: GlobalState,
+    timerUtils: TimerUtils,
+    private hasSecondaryScribbleStrips = false,
+  ) {
+    this.channelTextManagers = createElements(8, (channelIndex) =>
+      new ChannelTextManager(
+        globalState,
+        timerUtils,
+        this.sendChannelText.bind(this, channelIndex),
+        5,
+        hasSecondaryScribbleStrips,
+      ),
     );
 
     // Listen for Track changes
@@ -117,7 +127,7 @@ export class LcdManager {
   public clearDisplays(context: MR_ActiveDevice) {
     var spaces = LcdManager.makeSpaces(112);
     this.sendText(context, 0, spaces);
-    if (deviceConfig.hasSecondaryScribbleStrips) {
+    if (this.hasSecondaryScribbleStrips) {
       this.sendText(context, 0, spaces, true);
     }
   }

@@ -1,7 +1,6 @@
 import * as dotenv from "dotenv";
 import { defineConfig } from "tsup";
 import type { Options } from "tsup";
-import prependFile from "prepend-file";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import slugify from "@sindresorhus/slugify";
@@ -94,29 +93,9 @@ function discoverSurfaces(): DiscoveredSurface[] {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Pro X (the existing full MCU script): kept as its own legacy entry so its output is unchanged.
-// ---------------------------------------------------------------------------------------------
-const cubaseScriptConfig = readFileSync("src/config.ts", { encoding: "utf-8" }).split("// BEGIN JS")[1];
-
-const proxConfig: Options = {
-  ...common,
-  entry: { icon_qcon_pro_x: "src/index.ts" },
-  outDir: "dist/icon/qcon-pro-x",
-  clean: true,
-  define: {
-    SCRIPT_VERSION: JSON.stringify(SCRIPT_VERSION),
-    DEVICE_NAME: `"QCon Pro X"`,
-    VENDOR_NAME: `"iCON"`,
-  },
-  onSuccess: async () => {
-    const builtFile = "dist/icon/qcon-pro-x/icon_qcon_pro_x.js";
-    await prependFile(builtFile, cubaseScriptConfig);
-    exportScript(builtFile, "iCON", "QCon Pro X");
-  },
-};
-
-// ---------------------------------------------------------------------------------------------
 // Generic surfaces: one build per src/surfaces/<slug>/definition.ts.
+// Every definition is built through `src/entry.ts`, which dispatches on the definition's engine
+// (`simple` → simple engine, `mcu` → MCU engine). There is no per-device build special case.
 // ---------------------------------------------------------------------------------------------
 function makeSurfaceConfig(surface: DiscoveredSurface): Options {
   const vendorFolder = slugify(surface.vendor, { decamelize: false });
@@ -163,10 +142,4 @@ const matching = discovered.filter((surface) => {
   return ONLY === deviceFolder || ONLY === `${vendorFolder}_${deviceFolder}`;
 });
 
-// Only `simple` surfaces are built from the generic entry. `mcu` surfaces (the Pro X) are composed
-// through src/index.ts for now; they become generic builds once the MCU engine is fully wired.
-const simpleBuilds = matching
-  .filter((surface) => surface.type === "simple")
-  .map(makeSurfaceConfig);
-
-export default defineConfig(ONLY ? simpleBuilds : [proxConfig, ...simpleBuilds]);
+export default defineConfig(matching.map(makeSurfaceConfig));

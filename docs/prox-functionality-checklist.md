@@ -13,7 +13,9 @@ Target hardware: **iCON QCon Pro X** (main) + optional **QCon Pro XS** extenders
 
 ## 1. Driver, ports & devices
 
-- [ ] One device driver: vendor `iCON`, device `QCon Pro X`.
+- [ ] One device driver: vendor `iCON`, device `QCon Pro X` — the migration build uses the distinct
+  device name `QCon Pro X v2` so both scripts can be installed side by side (§16). Target API 1.3
+  (Cubase / Nuendo 16).
 - [ ] MIDI input + output port per physical device.
 - [ ] Port auto-detection by name:
   - main: input/output name starts with `iCON QCON Pro X `
@@ -177,6 +179,12 @@ When the unit is available, for the migrated Pro X vs the current build:
    build), actual (new build), repro steps.
 4. Fix regressions on the new base first; only then investigate pre-existing bugs.
 5. Cut over to the new build once §1–§14 pass (limitations in §15 accepted).
+
+### Recorded sign-off
+
+| Date | Build | Result |
+| --- | --- | --- |
+| 2026-12-09 | Pro X v2 — `iCON QCon Pro X v2`, `Local/icon/qcon-pro-x-v2/`, SHA256 `D2A4EE2E…0A4C`, Cubase 16 | **Passed.** The v2 behaves exactly like the original script, including the pre-existing issues (same bugs, no new ones). No migration regressions. The pre-existing bugs become the next work item; the original `Local/icon/qcon_pro_x/` can be retired when convenient. |
 
 ## 17. Migration notes (implementation hints, not requirements)
 

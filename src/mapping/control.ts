@@ -1,6 +1,6 @@
-import { config } from "/config";
 import { ControlSectionSurfaceElements } from "/device-configs";
 import { MainDevice } from "/devices";
+import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { GlobalState } from "/state";
 
 /**
@@ -67,6 +67,7 @@ export function bindControlSection(
   device: MainDevice,
   mixerBankZone: MR_MixerBankZone,
   globalState: GlobalState,
+  options: McuSurfaceOptions,
 ) {
   const host = page.mHostAccess;
   const controlSectionElements = device.controlSectionElements; 
@@ -209,7 +210,7 @@ export function bindControlSection(
   page.makeCommandBinding(dirs.right.mSurfaceValue, "Navigate", "Right").setSubPage(navigateSubPage); 
   page.makeCommandBinding(dirs.right.mSurfaceValue, "Zoom", "Zoom In").setSubPage(zoomSubPage);
 
-  if (!config.disableJogWheelZoom) { 
+  if (!options.disableJogWheelZoom) { 
     page.makeCommandBinding(jogLeft, "Zoom", "Zoom Out").setSubPage(zoomSubPage); 
     page.makeCommandBinding(jogRight, "Zoom", "Zoom In").setSubPage(zoomSubPage); 
   }

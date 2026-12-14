@@ -1,6 +1,6 @@
 import { MidiPortPair } from "/midi/MidiPortPair";
 import { createGlobalState, GlobalState } from "/state";
-import { DetectionSpec } from "/surfaces/types";
+import type { DetectionPlatform, DetectionSpec } from "/surfaces/types";
 import { LifecycleCallbacks, TimerUtils, makeTimerUtils } from "/util";
 
 /**
@@ -30,10 +30,30 @@ export interface SurfaceRuntime {
   lifecycleCallbacks: LifecycleCallbacks;
 }
 
-/** Configures a detection unit with the surface's port-name matching rules. */
-export function applyDetection(driver: MR_DeviceDriver, ports: MidiPortPair, detection: DetectionSpec) {
+/**
+ * Restricts a detection unit to a host platform (MIDI Remote API 1.3). Applies to every port pair
+ * registered on the unit, which is why multi-unit surfaces only set it once.
+ */
+export function applyPlatformFilter(unit: MR_DeviceDetectionUnit, platform: DetectionPlatform) {
+  switch (platform) {
+    case "macos":
+      unit.mPlatformFilter.expectPlatformMacOS();
+      break;
+    case "notMacos":
+      unit.mPlatformFilter.expectPlatformNotMacOS();
+      break;
+    case "windows":
+      unit.mPlatformFilter.expectPlatformWindows();
+      break;
+    case "notWindows":
+      unit.mPlatformFilter.expectPlatformNotWindows();
+      break;
+  }
+}
+
+/** Applies a surface's port-name matching rules to one detected port pair. */
+export function applyPortPairDetection(portPair: MR_DetectionPortPair, detection: DetectionSpec) {
   const outputName = detection.output ?? detection.input;
-  const portPair = driver.makeDetectionUnit().detectPortPair(ports.input, ports.output);
   switch (detection.match ?? "contains") {
     case "equals":
       portPair.expectInputNameEquals(detection.input).expectOutputNameEquals(outputName);
@@ -49,6 +69,15 @@ export function applyDetection(driver: MR_DeviceDriver, ports: MidiPortPair, det
       portPair.expectInputNameContains(detection.input).expectOutputNameContains(outputName);
       break;
   }
+}
+
+/** Configures a detection unit with the surface's port-name matching rules. */
+export function applyDetection(driver: MR_DeviceDriver, ports: MidiPortPair, detection: DetectionSpec) {
+  const unit = driver.makeDetectionUnit();
+  if (detection.platform) {
+    applyPlatformFilter(unit, detection.platform);
+  }
+  applyPortPairDetection(unit.detectPortPair(ports.input, ports.output), detection);
 }
 
 /**
