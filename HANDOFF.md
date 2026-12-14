@@ -6,7 +6,9 @@ Single source of truth for picking this project up in a fresh context.
 (2026-12-14, Cubase 16, main unit + QCon Pro XS extender), the definition has been cut over to the
 original device identity `iCON QCon Pro X` (build `59B70C56…DB82B`, a rename-only change on top of
 the validated `6DD0EE03…2C9B`), and `feat/unify-engine` is merged into `main`.** The Pro X runs as a
-definition on the MCU engine, built by one generic build path.
+definition on the MCU engine, built by one generic build path. The API 1.3 probe ran on hardware on
+2026-12-14 (results in `docs/api-1.3-opportunities.md`); next is implementing the first 1.3-based
+feature — see **NEXT STEP (immediate)**.
 
 ## TL;DR status
 
@@ -34,6 +36,12 @@ definition on the MCU engine, built by one generic build path.
   (`..\_baseline\prox-pre-migration.js`, `1DBE08E6…B9CC`, is its byte-identical copy). During the
   migration the definition was built as `iCON QCon Pro X v2` (`6DD0EE03…2C9B`, validated); after the
   cut-over the device must be re-detected in Cubase (restart / reload scripts).
+- **API 1.3 probe (2026-12-14, Cubase 16.0.5):** ran a temporary `[prox-probe]` build (local branch
+  `probe/api13`, `src/engine/mcu/probe.ts`, not merged) via `page.mOnActivate(context, mapping)` and
+  the Cubase Script Console (*Log Messages* tab). `canPerform()`, DirectAccess (object tree +
+  parameters + process/plain conversion) and `mPluginManager` (insert `Slot` objects → `Default`
+  collection, 269 plugins) all work — details in `docs/api-1.3-opportunities.md` § "Probe results".
+  The clean build `59B70C56…DB82B` was re-deployed to Cubase afterwards.
 - **Hardware-validated 2026-12-09 (Cubase 16):** v2 == original in behaviour. Sign-off in
   `docs/prox-functionality-checklist.md` §16 and `docs/prox-bug-log.md`.
 
@@ -44,6 +52,9 @@ definition on the MCU engine, built by one generic build path.
 - `feat/unify-engine` — the migration branch, merged into `main`; kept for now (can be deleted).
 - `fix/restore-device-configs`, `feat/surface-factory`, `NEXT` — earlier phases, all ancestors of
   `main` now.
+- `probe/api13` — temporary API 1.3 probe (local only, not pushed, not merged): commits `d1231d8`,
+  `206ae2f`; adds `src/engine/mcu/probe.ts` + a temporary `enhanceMapping` hook in the Pro X
+  definition. Keep for reference if more runtime probing is needed.
 - Key files (all on `main`):
   - `docs/prox-functionality-checklist.md` — acceptance spec + recorded sign-off.
   - `docs/prox-bug-log.md` — bug/limitation/suspect log (S1–S7/C1–C5, hardware validation table).
@@ -168,6 +179,29 @@ definition on the MCU engine, built by one generic build path.
 - `scripts/new-device.mjs` gained an `mcu` template; `@swc/core` is now a declared devDependency
   (pinned `1.3.26`) because the ES5 target requires it.
 
+## NEXT STEP (immediate)
+
+The API 1.3 probe is done — results are in `docs/api-1.3-opportunities.md` § "Probe results". The
+user was asked which feature to implement first and paused for the night; continue here.
+
+Candidates (all verified feasible on Cubase 16.0.5, in the order offered):
+
+1. **`mPluginManager` plugin browser** on the Plug-In encoder page — browse the `Default` collection
+   (269 entries) of the focused insert slot (`Slot` objects under the `Inserts` child object of the
+   selected track channel, ids e.g. 3339…) and load/reset via `trySetSlotPlugin(mapping, slotID, UID,
+   dontAskDiscard)` / `resetSlotPlugin`. Biggest visible feature; needs UX decisions (entry gesture,
+   paging, confirm replacing).
+2. **`canPerform()` gating** (small, quick win) — evaluate availability at mapping activation (probe:
+   `Channel & Track Visibility/Channel and Rack Configuration 1` → false, others true), gate/skip
+   unavailable commands; optionally add support to `mapCommands` in `src/mapping/presets.ts`.
+3. **DirectAccess numeric readouts / filtering** (medium) — `convertParameterProcessValueToPlain()` +
+   `getParameterDisplayUnits()` (e.g. selected-track `Volume` tag 1025 → `-4.20` dB), optionally
+   `getParameterProcessValueType()` / `isParameterAutomatable()`.
+4. **All three in order** (canPerform → numeric readouts → plugin browser).
+
+Start on a new branch off `main` (e.g. `feat/api13-…`). `probe/api13` stays local for reference. The
+Cubase folder currently holds the clean build `59B70C56…DB82B` (device `iCON QCon Pro X`).
+
 ## REMAINING WORK
 
 The migration and the S1–S7/C4 bug round are complete and hardware-validated; the cut-over (device
@@ -211,6 +245,14 @@ name `iCON QCon Pro X`) is done and `feat/unify-engine` is merged into `main`.
 - **Hardware results (2026-12-14, Cubase 16):** S2–S5 and C4 confirmed good; both surfaces (Pro X +
   QCon Pro XS extender) work with the bug-fix build `6DD0EE03…2C9B` (v2 name). The cut-over build
   `59B70C56…DB82B` only renames the device to `iCON QCon Pro X` (no binding changes).
+- **API 1.3 probing quirks (learned 2026-12-14):** never *read* a host callback slot (`page.mOnActivate`)
+  back — Cubase throws `Error: DukValue is uninitialized (line 112)` and aborts the script load; only
+  assign it. `console.log` output shows in the Script Console's *Log Messages* tab (not *Error
+  Messages*). Host version = `mDefaults.getAppName()` + `mDefaults.mAppVersion.getVersionString()`.
+- **Side note (not yet done):** the visibility-preset bindings in `src/mapping/control.ts` use
+  `buttons.number`, which on the Pro X are the hidden, un-MIDI-bound default buttons (and the probe
+  showed `Channel and Rack Configuration 1` has `canPerform() === false`). Candidate cleanup /
+  re-purpose.
 - **Bug fixes changed the emitted mapping counts on purpose:** the fader-touch `Mixer » Meters: Reset`
   bindings are gone (2 fewer `makeCommandBinding`). Don't "restore parity" against the baseline.
 
