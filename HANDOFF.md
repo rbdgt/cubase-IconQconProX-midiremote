@@ -2,11 +2,11 @@
 
 Single source of truth for picking this project up in a fresh context.
 
-**Status: the "unified engine" migration is complete and hardware-validated; the first round of
-pre-existing-bug triage/fixes landed 2026-12-14 and awaits hardware re-validation.** The Pro X runs
-as a definition on the MCU engine, built by one generic build path. Migration parity was verified on
-Cubase 16 on 2026-12-09; the bug-fix build `6DD0EE03…2C9B` (S2/S3/C4 fixed, S1/S6 by design) still
-needs a hardware pass (S2/S3/S4/S5).
+**Status: the "unified engine" migration is complete and hardware-validated; the bug-fix build
+`6DD0EE03…2C9B` (S2–S5, C4) was confirmed good on the main unit on 2026-12-14. Open issue: the QCon
+Pro XS extender's controls do not work (feedback works) — bug log S7, under investigation.** The
+Pro X runs as a definition on the MCU engine, built by one generic build path. Migration parity was
+verified on Cubase 16 on 2026-12-09.
 
 ## TL;DR status
 
@@ -23,10 +23,13 @@ needs a hardware pass (S2/S3/S4/S5).
 - **Bug-fix build (2026-12-14, `6DD0EE03…2C9B`):** S2 fixed (fader touch → `Meters: Reset`
   removed), S3 fixed (true-stereo main VU via `getVUChannelMeterByChannelIndex(0/1)`), C4 fixed
   (`maximumMeterValue` wired into the meter clamp); S1/S6 triaged as by-design / not a defect.
-  Counts are now 28 / **40** / 21 / 19 / 8. **Hardware re-validation pending** — see bug log.
-- **Deployed next to the original:** `Local/icon/qcon-pro-x-v2/` (device `iCON QCon Pro X v2`)
-  alongside the untouched original `Local/icon/qcon_pro_x/` (device `iCON QCon Pro X`). Only one
-  claims the hardware's MIDI ports at a time.
+  Counts are now 28 / **40** / 21 / 19 / 8. **Hardware-validation 2026-12-14 (main unit): S2–S5
+  and C4 confirmed good.** Open: extender input — bug log **S7**.
+- **Deployed:** `Local/icon/qcon-pro-x-v2/` (device `iCON QCon Pro X v2`, build `6DD0EE03…2C9B`) is
+  the only icon script installed. On 2026-12-14 the user cleared `Local/icon/` (intentional, for a
+  clean re-detect) and the v2 user-settings file (`…\MIDI Remote\User Settings\icon_qcon-pro-x-v2_*`).
+  The original `Local/icon/qcon_pro_x/` is gone too; a byte-identical copy is
+  `..\_baseline\prox-pre-migration.js` (`1DBE08E6…B9CC`). `blockeddrivers.json` no longer lists it.
 - **Hardware-validated 2026-12-09 (Cubase 16):** v2 == original in behaviour. Sign-off in
   `docs/prox-functionality-checklist.md` §16 and `docs/prox-bug-log.md`.
 
@@ -160,14 +163,17 @@ needs a hardware pass (S2/S3/S4/S5).
 
 The migration is done and validated. What's left:
 
-1. **Re-validate the bug fixes on hardware** — S1–S6 / C4 were triaged on 2026-12-14 (see the bug
-   log). Code fixes landed in build `6DD0EE03…2C9B`: S2 (fader-touch `Meters: Reset` removed),
-   S3 (true-stereo main VU), C4 (`maximumMeterValue` clamp). S1 and S6 were triaged as by-design /
-   not a defect. Still **unverified**: S2/S3/C4 on hardware, plus S4 (banking peaks) and S5 (master
-   display positioning), which need a Cubase session.
-2. **Cut over when convenient:** delete `Local/icon/qcon_pro_x/`, and optionally rename the device
-   from `iCON QCon Pro X v2` to `iCON QCon Pro X` (change `meta.device` in
-   `src/surfaces/icon_qcon-pro-x-v2/definition.ts`, rebuild, re-point the Cubase device).
+1. **Investigate the extender input issue (bug log S7)** — found on hardware 2026-12-14: with the
+   Pro X + Pro XS the extender gets full feedback (faders, displays, LEDs) but its controls do
+   nothing. S2–S5/C4 are confirmed good on the main unit (done). Next steps for S7: restart Cubase
+   (v2 re-deployed clean), re-detect/re-add `iCON QCon Pro X v2`, check the port assignment for
+   `Input 1 - Extender` + XS1 input MIDI activity, check Studio Setup → Remote Devices for a
+   leftover `Mackie HUI`/`Mackie Control` on `iCON QCON Pro XS1 V2.08`, then A/B the original script
+   (restore from `..\_baseline\prox-pre-migration.js`). If still broken: try one detection unit per
+   device (instead of one unit with two port pairs) and/or swapped port order.
+2. **Cut over when convenient:** rename the device from `iCON QCon Pro X v2` to `iCON QCon Pro X`
+   (change `meta.device` in `src/surfaces/icon_qcon-pro-x-v2/definition.ts`, rebuild, re-point the
+   Cubase device). The original script is already removed from `Local/icon/` (2026-12-14).
 3. **Deferred features:** `docs/api-1.3-opportunities.md` (`canPerform()` for the `[API]`-limited
    buttons, DirectAccess value conversion for numeric readouts, `mPluginManager`).
 
@@ -193,9 +199,11 @@ The migration is done and validated. What's left:
 - `detectionUnit.mPlatformFilter` is a **property** (not a method) and belongs to the detection
   *unit*, not the port pair.
 - `.env`, `.api/`, `dist/`, `node_modules/` are gitignored — recreate `.env`/`.api` on a new machine.
-- **Suspect areas:** still to verify on hardware — bug log S4 (banking peaks) and S5 (master display
-  positioning). S1/S6 are triaged as by-design; S2/S3/C4 are fixed in build `6DD0EE03…2C9B` (pending
-  hardware confirmation).
+- **Open issue:** bug log S7 — extender (QCon Pro XS) input does not work (feedback does). S1/S6 are
+  by design; S2–S5/C4 are fixed in `6DD0EE03…2C9B` and confirmed on hardware (main unit, 2026-12-14).
+- **Reset for the S7 investigation:** `Driver Scripts\Local\icon\` holds only the freshly deployed v2;
+  the qcon `*_globalmappings.json` user-settings files were deleted (2026-12-14, intentional);
+  Cubase 16 needs a restart and a fresh re-detect/re-add of the v2 surface.
 - **Bug fixes changed the emitted mapping counts on purpose:** the fader-touch `Mixer » Meters: Reset`
   bindings are gone (2 fewer `makeCommandBinding`). Don't "restore parity" against the baseline.
 
