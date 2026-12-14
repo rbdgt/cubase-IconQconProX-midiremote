@@ -57,8 +57,10 @@ export function makeHostMapping(
     page.makeValueBinding(buttons.select.mSurfaceValue, channel.mValue.mSelected).setTypeToggle();
 
     // 4. Fader
+    // Note: fader touch used to trigger the `Mixer » Meters: Reset` command as a peak-display
+    // workaround. That reset the peak hold of every Mixer meter whenever a fader was touched;
+    // the peak display is now refreshed on banking instead (bug log S2, S4).
     page.makeValueBinding(channelElements.fader.mSurfaceValue, channel.mValue.mVolume);
-    page.makeCommandBinding(channelElements.fader.mTouchedValue, "Mixer", "Meters: Reset");
 
     // 5. Peak level display (Specific to QCon Pro X setup)
     if (channelElements.scribbleStrip.meterPeakLevel) {
@@ -71,8 +73,11 @@ export function makeHostMapping(
     return channel;
   });
 
+  // The main output channel ("Stereo Out"). This is the same idiom the Cubase factory scripts use:
+  // a dedicated mixer bank zone restricted to output channels, whose first bank channel is the
+  // main output (bug log S6).
   const mainChannel = page.mHostAccess.mMixConsole
-    .makeMixerBankZone()
+    .makeMixerBankZone("Stereo Out")
     .includeOutputChannels()
     .makeMixerBankChannel();
 
@@ -97,8 +102,6 @@ export function makeHostMapping(
         masterManager.onFaderTouchedChange(ctx, Boolean(touched));
       });
 
-      page.makeCommandBinding(mainFader.mTouchedValue, "Mixer", "Meters: Reset");
-      
       // 4. Bind the Peak Level so Cubase actively sends data
       page.makeValueBinding(device.masterMeterPeakLevel, mainChannel.mValue.mVUMeterPeak);
       
@@ -124,11 +127,13 @@ export function makeHostMapping(
           : mainChannel.mValue.mVolume,
       );
 
-      // Main VU Meters
+      // Main VU Meters – true stereo: the main channel exposes a per-channel meter
+      // (channel index 0 = left, 1 = right). `mValue.mVUMeter` is a single (mono) value and was
+      // driving both sides with the same source (bug log S3).
       const mainVuMeters = device.controlSectionElements.mainVuMeters;
       if (mainVuMeters) {
-        page.makeValueBinding(mainVuMeters.left, mainChannel.mValue.mVUMeter);
-        page.makeValueBinding(mainVuMeters.right, mainChannel.mValue.mVUMeter);
+        page.makeValueBinding(mainVuMeters.left, mainChannel.mValue.getVUChannelMeterByChannelIndex(0));
+        page.makeValueBinding(mainVuMeters.right, mainChannel.mValue.getVUChannelMeterByChannelIndex(1));
       }
 
       // Display buttons, 1-8, Modify, Automation, Utility, Transport, Navigation, Jog wheel

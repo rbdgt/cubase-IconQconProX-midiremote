@@ -62,11 +62,9 @@ export interface McuSurfaceOptions {
   hasSecondaryScribbleStrips: boolean;
 
   /**
-   * Upper bound of the hardware meter scale (`0xd` = 13 steps, i.e. segments 0–12).
-   *
-   * Currently carried but unused: the meter scaling in `midi/index.ts` hardcodes 12 segments.
-   * See `docs/prox-bug-log.md` (C4) — wiring it up is a deliberate follow-up, not part of the
-   * config-to-definition migration.
+   * Upper bound of the hardware meter scale (`0xd` = 13 steps, i.e. segments 0–12). The meter
+   * clamp in `midi/index.ts` uses `maximumMeterValue - 1` as the highest segment index (bug log
+   * C4).
    */
   maximumMeterValue: number;
 

@@ -2,10 +2,11 @@
 
 Single source of truth for picking this project up in a fresh context.
 
-**Status: the "unified engine" migration is complete and hardware-validated.** The Pro X now runs as
-a definition on the MCU engine, built by one generic build path, and it behaves exactly like the
-pre-migration script — same known bugs, **no migration regressions**. The next work item is fixing
-those pre-existing bugs.
+**Status: the "unified engine" migration is complete and hardware-validated; the first round of
+pre-existing-bug triage/fixes landed 2026-12-14 and awaits hardware re-validation.** The Pro X runs
+as a definition on the MCU engine, built by one generic build path. Migration parity was verified on
+Cubase 16 on 2026-12-09; the bug-fix build `6DD0EE03…2C9B` (S2/S3/C4 fixed, S1/S6 by design) still
+needs a hardware pass (S2/S3/S4/S5).
 
 ## TL;DR status
 
@@ -19,6 +20,10 @@ those pre-existing bugs.
 - **Behaviour preserved.** The emitted bundle's mapping structure is identical to the pre-migration
   build: `makeValueBinding` 28, `makeCommandBinding` 42, `makeActionBinding` 21, `makeSubPage` 19,
   `makeHostValueVariable` 8 — and no `CONFIGURATION` variable.
+- **Bug-fix build (2026-12-14, `6DD0EE03…2C9B`):** S2 fixed (fader touch → `Meters: Reset`
+  removed), S3 fixed (true-stereo main VU via `getVUChannelMeterByChannelIndex(0/1)`), C4 fixed
+  (`maximumMeterValue` wired into the meter clamp); S1/S6 triaged as by-design / not a defect.
+  Counts are now 28 / **40** / 21 / 19 / 8. **Hardware re-validation pending** — see bug log.
 - **Deployed next to the original:** `Local/icon/qcon-pro-x-v2/` (device `iCON QCon Pro X v2`)
   alongside the untouched original `Local/icon/qcon_pro_x/` (device `iCON QCon Pro X`). Only one
   claims the hardware's MIDI ports at a time.
@@ -85,7 +90,9 @@ those pre-existing bugs.
 - **Regression invariant (no hardware needed):** count `makeValueBinding` / `makeCommandBinding` /
   `makeActionBinding` / `makeSubPage` / `makeHostValueVariable` in
   `dist\icon\qcon-pro-x-v2\icon_qcon-pro-x-v2.js` and compare with
-  `..\_baseline\prox-pre-migration.js`: expect 28 / 42 / 21 / 19 / 8.
+  `..\_baseline\prox-pre-migration.js`: migration parity was 28 / 42 / 21 / 19 / 8. After the S2 fix
+  the expected counts are 28 / **40** / 21 / 19 / 8 (the two removed `makeCommandBinding` call sites
+  are the fader-touch `Meters: Reset` bindings).
 
 ## API 1.3 policy (decided with the user)
 
@@ -94,8 +101,8 @@ those pre-existing bugs.
   (192 insertions, 0 deletions in the `.d.ts`).
 - In use: `DetectionSpec.platform` → `applyPlatformFilter()` in `src/engine/core.ts` (per detection
   unit — one unit covers main + all extenders). The Pro X sets none.
-- Carried but unused: `maximumMeterValue` (bug-log C4), `enhanceMapping` and
-  `configureEncoderMappings` hooks (no definition uses them yet).
+- Carried but unused: `enhanceMapping` and `configureEncoderMappings` hooks (no definition uses them
+  yet). `maximumMeterValue` is now read by the meter clamp (bug-log C4, fixed).
 
 ## Architecture intent (decisions locked with the user)
 
@@ -132,16 +139,16 @@ those pre-existing bugs.
 
 The migration is done and validated. What's left:
 
-1. **Fix the pre-existing bugs** — the point of the migration. Triage `docs/prox-bug-log.md` S1–S6
-   (overlapping channel-button bindings, fader-touch → "Meters: Reset", master VU L/R same source,
-   main-channel resolution, banking peaks, master display positioning) on the new base and log each
-   as `bug` or `wontfix` with the build hash it was observed on.
+1. **Re-validate the bug fixes on hardware** — S1–S6 / C4 were triaged on 2026-12-14 (see the bug
+   log). Code fixes landed in build `6DD0EE03…2C9B`: S2 (fader-touch `Meters: Reset` removed),
+   S3 (true-stereo main VU), C4 (`maximumMeterValue` clamp). S1 and S6 were triaged as by-design /
+   not a defect. Still **unverified**: S2/S3/C4 on hardware, plus S4 (banking peaks) and S5 (master
+   display positioning), which need a Cubase session.
 2. **Cut over when convenient:** delete `Local/icon/qcon_pro_x/`, and optionally rename the device
    from `iCON QCon Pro X v2` to `iCON QCon Pro X` (change `meta.device` in
    `src/surfaces/icon_qcon-pro-x-v2/definition.ts`, rebuild, re-point the Cubase device).
 3. **Deferred features:** `docs/api-1.3-opportunities.md` (`canPerform()` for the `[API]`-limited
-   buttons, DirectAccess value conversion for numeric readouts, `mPluginManager`) and bug-log C4
-   (`maximumMeterValue` unused).
+   buttons, DirectAccess value conversion for numeric readouts, `mPluginManager`).
 
 ## Gotchas / notes
 
@@ -154,7 +161,8 @@ The migration is done and validated. What's left:
   1.3.26 (`88F158B4…A8E6`) differs *only* in SWC helper identifiers (`_array_like_to_array` →
   `_arrayLikeToArray`, …) — check with
   `git diff --no-index <live.js> dist/icon/qcon-pro-x-v2/icon_qcon-pro-x-v2.js`. Use the binding
-  counts (28/42/21/19/8), not the hash, as the regression invariant.
+  counts (migration parity 28/42/21/19/8; current 28/**40**/21/19/8 after the S2 fix), not the hash,
+  as the regression invariant.
 - **esbuild 0.19.5 rejects `const`→ES5** when invoked directly; `tsup` works fine with
   `target: "es5"` — always build via `npm run build`/`npx tsup`.
 - `MR_CustomValueVariable`/`MR_Value` don't exist — the SDK type is `MR_SurfaceCustomValueVariable`.
@@ -164,8 +172,11 @@ The migration is done and validated. What's left:
 - `detectionUnit.mPlatformFilter` is a **property** (not a method) and belongs to the detection
   *unit*, not the port pair.
 - `.env`, `.api/`, `dist/`, `node_modules/` are gitignored — recreate `.env`/`.api` on a new machine.
-- **Suspect areas** (bug log S1–S6): overlapping channel-button bindings, fader-touch → "Meters:
-  Reset", master VU L/R same source, main-channel resolution.
+- **Suspect areas:** still to verify on hardware — bug log S4 (banking peaks) and S5 (master display
+  positioning). S1/S6 are triaged as by-design; S2/S3/C4 are fixed in build `6DD0EE03…2C9B` (pending
+  hardware confirmation).
+- **Bug fixes changed the emitted mapping counts on purpose:** the fader-touch `Mixer » Meters: Reset`
+  bindings are gone (2 fewer `makeCommandBinding`). Don't "restore parity" against the baseline.
 
 ## Key files
 

@@ -27,10 +27,10 @@ export function bindDevicesToMidi(
       globalState,
       timerUtils,
       lifecycleCallbacks,
-      options.hasSecondaryScribbleStrips,
+      options,
     );
     if (device instanceof MainDevice) {
-      bindControlSectionElements(device, globalState, timerUtils, lifecycleCallbacks);
+      bindControlSectionElements(device, globalState, timerUtils, lifecycleCallbacks, options);
     }
   }
 
@@ -73,12 +73,16 @@ function bindVuMeter(
   vuMeter: MR_SurfaceCustomValueVariable,
   outputPort: MidiOutputPort,
   meterId: number,
-  midiChannel = 0,
+  midiChannel: number,
   timerUtils: TimerUtils, 
-  lifecycleCallbacks: LifecycleCallbacks
+  lifecycleCallbacks: LifecycleCallbacks,
+  maximumMeterValue: number,
 ) {
   let lastSentLevel = -1; // Initialize to -1 to indicate that no level has been sent yet 
   let isMeterUnassigned = false;
+  // `maximumMeterValue` is the number of meter steps the hardware supports (0xd = 13 steps), so the
+  // highest segment index is `maximumMeterValue - 1` (bug log C4).
+  const maxSegmentIndex = Math.max(0, maximumMeterValue - 1);
   
   var sendLevel = function (context: MR_ActiveDevice, level: number) {
     outputPort.sendMidi(context, [208 + midiChannel, (meterId << 4) + level]);
@@ -94,16 +98,10 @@ function bindVuMeter(
       const meterLevel = Math.ceil(
         (1 + Math.log10(0.1 + 0.9 * (1 + Math.log10(0.1 + 0.9 * newValue)))) * sensitivityScalar + offsetCorrection
       );
-      // Final clamp for 12 segments 
-      const clampedLevel = Math.max(0, Math.min(12, meterLevel));
+      // Final clamp to the hardware's meter range
+      const clampedLevel = Math.max(0, Math.min(maxSegmentIndex, meterLevel));
       sendLevel(context, clampedLevel);
     }
-    var triggerRefresh = function (context: MR_ActiveDevice) {
-      if (!isMeterUnassigned && lastSentLevel >= 0) {
-          outputPort.sendMidi(context, [208 + midiChannel, (meterId << 4) + lastSentLevel]);
-      }
-      timerUtils.setTimeout(context, refreshId, triggerRefresh, 1);
-    };
   };
 
   // Start a timer to refresh the meter level every 100ms, preventing the hardware from dimming the LEDs 
@@ -128,8 +126,9 @@ function bindVuMeter(
   };
 }
 
-function bindChannelElements(device: Device, globalState: GlobalState, timerUtils: TimerUtils, lifecycleCallbacks: LifecycleCallbacks, hasSecondaryScribbleStrips: boolean) {
+function bindChannelElements(device: Device, globalState: GlobalState, timerUtils: TimerUtils, lifecycleCallbacks: LifecycleCallbacks, options: McuSurfaceOptions) {
   const ports = device.ports;
+  const hasSecondaryScribbleStrips = options.hasSecondaryScribbleStrips;
 
   for (const [channelIndex, channel] of device.channelElements.entries()) {
     // Push Encoder 
@@ -222,7 +221,15 @@ function bindChannelElements(device: Device, globalState: GlobalState, timerUtil
     };
 
     // VU Meter 
-    const setIsMeterUnassigned = bindVuMeter(channel.vuMeter, ports.output, channelIndex, 0, timerUtils, lifecycleCallbacks).setIsMeterUnassigned;
+    const setIsMeterUnassigned = bindVuMeter(
+      channel.vuMeter,
+      ports.output,
+      channelIndex,
+      0,
+      timerUtils,
+      lifecycleCallbacks,
+      options.maximumMeterValue,
+    ).setIsMeterUnassigned;
 
     globalState.areChannelMetersEnabled.addOnChangeCallback(
       (context, areMetersEnabled) => {
@@ -260,7 +267,7 @@ function bindChannelElements(device: Device, globalState: GlobalState, timerUtil
   });
 }
 
-function bindControlSectionElements(device: MainDevice, globalState: GlobalState, timerUtils: TimerUtils, lifecycleCallbacks: LifecycleCallbacks) {
+function bindControlSectionElements(device: MainDevice, globalState: GlobalState, timerUtils: TimerUtils, lifecycleCallbacks: LifecycleCallbacks, options: McuSurfaceOptions) {
   const ports = device.ports;
   const elements = device.controlSectionElements;
   const buttons = elements.buttons;
@@ -355,7 +362,7 @@ function bindControlSectionElements(device: MainDevice, globalState: GlobalState
   if (elements.mainVuMeters) {
     // Meter ID 0 = Left, ID 1 = Right
     // The '1' at the end specifies MIDI Channel 2
-    bindVuMeter(elements.mainVuMeters.left, ports.output, 0, 1, timerUtils, lifecycleCallbacks);
-    bindVuMeter(elements.mainVuMeters.right, ports.output, 1, 1, timerUtils, lifecycleCallbacks);
+    bindVuMeter(elements.mainVuMeters.left, ports.output, 0, 1, timerUtils, lifecycleCallbacks, options.maximumMeterValue);
+    bindVuMeter(elements.mainVuMeters.right, ports.output, 1, 1, timerUtils, lifecycleCallbacks, options.maximumMeterValue);
   }
 }

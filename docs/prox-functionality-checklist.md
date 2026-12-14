@@ -67,7 +67,8 @@ Target hardware: **iCON QCon Pro X** (main) + optional **QCon Pro XS** extenders
 - [ ] **Main fader**: selected by config — either the main mix bus volume, or the Control Room
   main level (`mapMainFaderToControlRoom`). Motorized + touch.
 - [ ] **Master display**: shows `MASTER`, meter peak, and fader parameter name/value on touch.
-- [ ] **Main VU meters** L/R driven by the main channel VU.
+- [ ] **Main VU meters** L/R driven by the main channel VU (true stereo, per-channel meter —
+  bug log S3).
 - [ ] **Jog wheel**: Jog vs Scrub mode (Scrub button toggles), jog left/right via Transport
   commands; in Zoom mode can zoom (`disableJogWheelZoom` turns this off).
 - [ ] **Display LEDs**: SMPTE / Beats reflect the active time format; Solo LED.
@@ -94,7 +95,8 @@ assignments leave it blank.
 - [ ] **Instrument**: page 1 = VST quick controls; then channel-strip Gate/Compressor/Tools/
   Saturation/Limiter (push last encoder toggles effect bypass).
 - [ ] Channel Left/Right navigate encoder **parameter pages** (`mapChannelButtonsToParameterPageNavigation`);
-  Shift + Channel Left/Right move the **fader bank** by one. `[?]` (see bug log — button binding overlap)
+  Shift + Channel Left/Right move the **fader bank** by one (binding overlap triaged in bug log
+  S1: sub-page-scoped bindings take precedence over the unscoped shift bindings — by design)
 
 ## 6. Transport & locators
 
@@ -185,6 +187,7 @@ When the unit is available, for the migrated Pro X vs the current build:
 | Date | Build | Result |
 | --- | --- | --- |
 | 2026-12-09 | Pro X v2 — `iCON QCon Pro X v2`, `Local/icon/qcon-pro-x-v2/`, SHA256 `D2A4EE2E…0A4C`, Cubase 16 | **Passed.** The v2 behaves exactly like the original script, including the pre-existing issues (same bugs, no new ones). No migration regressions. The pre-existing bugs become the next work item; the original `Local/icon/qcon_pro_x/` can be retired when convenient. |
+| 2026-12-14 | Pro X v2, SHA256 `6DD0EE03…2C9B` (bug-fix build: S2, S3, C4) | **Pending hardware re-validation** — see `docs/prox-bug-log.md` hardware validation table. |
 
 ## 17. Migration notes (implementation hints, not requirements)
 
