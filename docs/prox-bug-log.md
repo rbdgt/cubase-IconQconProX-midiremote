@@ -38,6 +38,13 @@ that are available but not yet used.
 | 2026-12-09 | Pro X v2 (`iCON QCon Pro X v2`, SHA256 `D2A4EE2E…0A4C`), Cubase 16 | Behaves identically to the pre-migration script — **same pre-existing bugs, no migration regressions**. The issues above are therefore *pre-existing*, not introduced by the engine migration. |
 | 2026-12-14 | Pro X v2, SHA256 `6DD0EE03…2C9B` (code-level triage of S1–S6 / C4) | **Not yet hardware-tested.** `npm run tsc` = 0, `npm run build` = 0, `node --check` OK, binding counts 28 / **40** / 21 / 19 / 8. Confirm in Cubase: meter peaks are no longer reset by fader touch (S2), main VU is stereo (S3), peaks still clear on banking (S4), master display position (S5). |
 
+**Offline check (no hardware):** `npm run verify` (`scripts/verify-bundle.mjs`, build
+`6DD0EE03…2C9B`) runs the bundle against a mock MIDI Remote API — all 26 assertions pass on the Pro X
+bundle. Negative control: the pre-migration baseline fails 10 of them (17 `Meters: Reset` bindings,
+mono `mVUMeter` on both main VU sides, unnamed main zone, hardcoded meter clamp, old device name).
+This covers the script side of S1–S3, S6 and C4; the hardware-only parts (S4/S5, meters lighting,
+display placement) still need a Cubase session.
+
 ## Adding an entry
 
 ```

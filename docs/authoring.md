@@ -154,6 +154,7 @@ src/engine/index.ts                 runSurface(): dispatches on the definition's
 src/entry.ts                        the single bundle entry used for every surface
 tsup.config.ts                      auto-discovers surfaces, builds + exports them
 scripts/new-device.mjs              surface scaffolder (simple surfaces)
+scripts/verify-bundle.mjs           offline bundle check: runs a built bundle against a mock API
 ```
 
 ## MCU surfaces (`@type mcu`)

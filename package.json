@@ -8,6 +8,7 @@
     "start": "tsup --watch",
     "new:device": "node scripts/new-device.mjs",
     "tsc": "tsc",
+    "verify": "node scripts/verify-bundle.mjs",
     "postversion": "npm run build",
     "postinstall": "patch-package"
   },

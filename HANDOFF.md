@@ -56,6 +56,9 @@ needs a hardware pass (S2/S3/S4/S5).
 - `ONLY=<vendor>_<device>` / `ONLY=<device-folder>` selects one surface, MCU included
   (`ONLY=qcon-pro-x-v2`).
 - Binding-count parity against `..\_baseline\prox-pre-migration.js` (see TL;DR).
+- `npm run verify` (after `npm run build`) — offline harness (`scripts/verify-bundle.mjs`): loads the
+  Pro X bundle against a mock `midiremote_api_v1` and asserts 26 invariants (driver/detection, S1–S3,
+  S6, C4 meter bytes). The pre-migration baseline fails 10 of them — negative control.
 - Scaffolder: `npm run new:device -- "Acme" "MCU Test" mcu` produces a type-clean MCU definition.
 - On hardware (Cubase 16): identical behaviour to the original script.
 
@@ -93,6 +96,18 @@ needs a hardware pass (S2/S3/S4/S5).
   `..\_baseline\prox-pre-migration.js`: migration parity was 28 / 42 / 21 / 19 / 8. After the S2 fix
   the expected counts are 28 / **40** / 21 / 19 / 8 (the two removed `makeCommandBinding` call sites
   are the fader-touch `Meters: Reset` bindings).
+- **Offline verification (no hardware):** `npm run build` then `npm run verify` runs
+  `scripts/verify-bundle.mjs`. It loads `dist\icon\qcon-pro-x-v2\icon_qcon-pro-x-v2.js` in a Node `vm`
+  whose `midiremote_api_v1` is a recording mock (nested Proxy host stubs, so every host value has a
+  traceable path such as `…makeMixerBankZone("Stereo Out")#1.…makeMixerBankChannel()#1.mValue`) and
+  asserts the invariants: driver identity + port detection, S2 (no fader-touch command binding),
+  S3 (distinct per-channel main VU meters), S6 (`Stereo Out` zone), C4 (meter clamp = segment 12 for
+  `0xd`, exercised by driving the VU callback and checking the outgoing MIDI bytes), S1 (Channel L/R
+  unscoped bank shift + non-Shift sub-page navigation). `node scripts/verify-bundle.mjs <bundle.js>`
+  verifies any bundle; `..\_baseline\prox-pre-migration.js` is the negative control (10 checks fail,
+  exit 1, runtime command bindings 62 vs 45 = the 17 removed `Meters: Reset` bindings). The mock's
+  `mDefaults` return 8 send slots / 4 cue channels; the script does not need Cubase or the `.api`
+  files.
 
 ## API 1.3 policy (decided with the user)
 
