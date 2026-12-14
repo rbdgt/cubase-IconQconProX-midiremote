@@ -19,7 +19,7 @@
  *
  * Usage:
  *   npm run build
- *   npm run verify                                  # Pro X v2 bundle in ./dist
+ *   npm run verify                                  # Pro X bundle in ./dist
  *   node scripts/verify-bundle.mjs <path/to/bundle.js>
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -31,7 +31,7 @@ import vm from "node:vm";
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const bundlePath = resolve(
   projectRoot,
-  process.argv[2] ?? "dist/icon/qcon-pro-x-v2/icon_qcon-pro-x-v2.js",
+  process.argv[2] ?? "dist/icon/qcon-pro-x/icon_qcon-pro-x.js",
 );
 
 if (!existsSync(bundlePath)) {
@@ -452,7 +452,7 @@ const driver = state.drivers[0];
 check(state.drivers.length === 1, `one device driver created (${state.drivers.length})`);
 check(
   driver?.vendorName === "iCON" &&
-    driver?.deviceName === "QCon Pro X v2" &&
+    driver?.deviceName === "QCon Pro X" &&
     driver?.createdBy === "github.com/rbdgt",
   `driver identity: ${driver?.vendorName} / ${driver?.deviceName} / ${driver?.createdBy}`,
 );

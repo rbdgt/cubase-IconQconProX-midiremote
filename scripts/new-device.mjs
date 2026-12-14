@@ -80,7 +80,7 @@ export default defineSurface({
 /**
  * MCU-protocol surfaces (Mackie Control: QCon Pro X / Pro XS style). The engine supplies the whole
  * 8-channel + master-section mapping; the definition only declares identity, port detection and
- * options. See src/surfaces/icon_qcon-pro-x-v2/definition.ts for a real example.
+ * options. See src/surfaces/icon_qcon-pro-x/definition.ts for a real example.
  */
 const mcuTemplate = `/**
  * @vendor ${vendor}

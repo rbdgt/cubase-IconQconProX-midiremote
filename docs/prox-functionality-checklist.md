@@ -187,7 +187,7 @@ When the unit is available, for the migrated Pro X vs the current build:
 | Date | Build | Result |
 | --- | --- | --- |
 | 2026-12-09 | Pro X v2 — `iCON QCon Pro X v2`, `Local/icon/qcon-pro-x-v2/`, SHA256 `D2A4EE2E…0A4C`, Cubase 16 | **Passed.** The v2 behaves exactly like the original script, including the pre-existing issues (same bugs, no new ones). No migration regressions. The pre-existing bugs become the next work item; the original `Local/icon/qcon_pro_x/` can be retired when convenient. |
-| 2026-12-14 | Pro X v2, SHA256 `6DD0EE03…2C9B` (bug-fix build: S2, S3, C4) | **Pending hardware re-validation** — see `docs/prox-bug-log.md` hardware validation table. |
+| 2026-12-14 | Pro X v2, SHA256 `6DD0EE03…2C9B` (bug-fix build: S2–S5, C4) | **Passed on hardware** (Cubase 16): S2–S5/C4 confirmed good; both surfaces (Pro X + QCon Pro XS extender) work. The extender-input scare (bug log S7) was stale Cubase MIDI Remote state, resolved by a clean re-detect (no code change). Cut-over: device renamed back to `iCON QCon Pro X` (build `59B70C56…DB82B`, rename only), exported to `Local/icon/qcon-pro-x/` — see `docs/prox-bug-log.md` hardware validation table. |
 
 ## 17. Migration notes (implementation hints, not requirements)
 

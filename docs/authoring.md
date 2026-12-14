@@ -148,8 +148,7 @@ src/midi/bindings.ts                generic MIDI binding engine
 src/engine/simple.ts                the "simple" surface engine
 src/engine/mcu/index.ts             the MCU engine (orchestration + enhanceMapping hook)
 src/engine/mcu/options.ts           McuSurfaceOptions (formerly src/config.ts)
-src/surfaces/icon_qcon-pro-x/       Pro X options (detection + McuSurfaceOptions, shared)
-src/surfaces/icon_qcon-pro-x-v2/    Pro X v2 definition (device "iCON QCon Pro X v2")
+src/surfaces/icon_qcon-pro-x/       Pro X definition (device "iCON QCon Pro X") + shared options
 src/engine/index.ts                 runSurface(): dispatches on the definition's `engine`
 src/entry.ts                        the single bundle entry used for every surface
 tsup.config.ts                      auto-discovers surfaces, builds + exports them
@@ -165,14 +164,14 @@ engine instead of the simple one. Its definition carries values rather than call
 ```ts
 /**
  * @vendor iCON
- * @device QCon Pro X v2
+ * @device QCon Pro X
  * @type mcu
  */
 import type { McuSurfaceDefinition } from "/engine/mcu";
 import { proXDetection, proXOptions } from "/surfaces/icon_qcon-pro-x/options";
 
 const definition: McuSurfaceDefinition = {
-  meta: { vendor: "iCON", device: "QCon Pro X v2" },
+  meta: { vendor: "iCON", device: "QCon Pro X" },
   engine: "mcu",
   detection: proXDetection,   // { main: DetectionSpec, extender: (index) => DetectionSpec }
   options: proXOptions,       // devices, channelVisibility, resetPanOnEncoderPush, …
@@ -185,13 +184,12 @@ export default definition;
 the `CONFIGURATION` block that used to be prepended to the built script: every option is passed
 through the engine explicitly, so a definition fully describes its surface.
 
-The Pro X keeps its options in `icon_qcon-pro-x/options.ts` (shared `detection` + `McuSurfaceOptions`)
-and has a single buildable definition, `icon_qcon-pro-x-v2`, which declares the device identity
-`iCON QCon Pro X v2`. The original script (device `iCON QCon Pro X`) is frozen in Cubase as
-`Local/icon/qcon_pro_x/` and is **no longer built** by this repository: the v2 was introduced as a
-separate device so the two can be installed side by side (only one claims the hardware's ports at a
-time). Once the v2 has passed `docs/prox-functionality-checklist.md` on hardware, delete the
-original folder. To rebuild the original identity, temporarily set `meta.device` to `"QCon Pro X"`.
+The Pro X consists of `src/surfaces/icon_qcon-pro-x/definition.ts` (the buildable definition, device
+identity `iCON QCon Pro X`) and `options.ts` (shared `detection` + `McuSurfaceOptions`). During the
+migration the definition was built under the distinct device name `iCON QCon Pro X v2` so it could
+sit next to the frozen pre-migration script in `Local/icon/qcon_pro_x/` (underscore). That script
+has been removed and the definition now owns the original `iCON QCon Pro X` identity (exporting to
+`Local/icon/qcon-pro-x/`). Never let two scripts declare the same device name.
 
 
 ## Roadmap / known limitations

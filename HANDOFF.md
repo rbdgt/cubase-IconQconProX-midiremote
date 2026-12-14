@@ -2,10 +2,11 @@
 
 Single source of truth for picking this project up in a fresh context.
 
-**Status: the "unified engine" migration is complete and hardware-validated; the bug-fix build
-`6DD0EE03…2C9B` (S2–S5, C4) is hardware-validated on the main unit and on the QCon Pro XS extender
-(2026-12-14).** The Pro X runs as a definition on the MCU engine, built by one generic build path.
-Migration parity was verified on Cubase 16 on 2026-12-09.
+**Status: complete. The "unified engine" migration and the S1–S7/C4 bug round are hardware-validated
+(2026-12-14, Cubase 16, main unit + QCon Pro XS extender), the definition has been cut over to the
+original device identity `iCON QCon Pro X` (build `59B70C56…DB82B`, a rename-only change on top of
+the validated `6DD0EE03…2C9B`), and `feat/unify-engine` is merged into `main`.** The Pro X runs as a
+definition on the MCU engine, built by one generic build path.
 
 ## TL;DR status
 
@@ -24,46 +25,52 @@ Migration parity was verified on Cubase 16 on 2026-12-09.
   (`maximumMeterValue` wired into the meter clamp); S1/S6 triaged as by-design / not a defect.
   Counts are now 28 / **40** / 21 / 19 / 8. **Hardware-validated 2026-12-14 (Cubase 16, main unit +
   QCon Pro XS extender): S2–S5 and C4 confirmed good; both surfaces work.**
-- **Deployed:** `Local/icon/qcon-pro-x-v2/` (device `iCON QCon Pro X v2`, build `6DD0EE03…2C9B`) is
-  the only icon script installed. On 2026-12-14 the user cleared `Local/icon/` and the v2 user-settings
-  file (`…\MIDI Remote\User Settings\icon_qcon-pro-x-v2_*`) for a clean re-detect; after restarting
-  Cubase both surfaces work (bug log S7 resolved — stale Cubase device state, no code change).
-  The original `Local/icon/qcon_pro_x/` is gone too; a byte-identical copy is
-  `..\_baseline\prox-pre-migration.js` (`1DBE08E6…B9CC`). `blockeddrivers.json` no longer lists it.
+- **Cut-over (2026-12-14, `59B70C56…DB82B`):** the definition moved to
+  `src/surfaces/icon_qcon-pro-x/definition.ts` with `meta.device = "QCon Pro X"` (export
+  `Local/icon/qcon-pro-x/icon_qcon-pro-x.js`). The old `Local/icon/qcon-pro-x-v2/` folder and the v2
+  user-settings json were removed. Rename only — no binding changes (`npm run verify` 26/26 passes).
+- **Deployed:** `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` (device `iCON QCon Pro X`, build
+  `59B70C56…DB82B`) is the only icon script installed. The original pre-migration script is gone
+  (`..\_baseline\prox-pre-migration.js`, `1DBE08E6…B9CC`, is its byte-identical copy). During the
+  migration the definition was built as `iCON QCon Pro X v2` (`6DD0EE03…2C9B`, validated); after the
+  cut-over the device must be re-detected in Cubase (restart / reload scripts).
 - **Hardware-validated 2026-12-09 (Cubase 16):** v2 == original in behaviour. Sign-off in
   `docs/prox-functionality-checklist.md` §16 and `docs/prox-bug-log.md`.
 
-## Branch map (pushed to origin)
+## Branch map
 
-- `main` / `master` — untouched baseline (`c4fc74d`).
-- `fix/restore-device-configs`, `feat/surface-factory` — earlier phases (surface factory).
-- **`feat/unify-engine`** — this migration. Key files:
+- **`main`** — current state: migration + bug fixes + verify harness + CI + cut-over merge
+  (`feat/unify-engine` merged into `main` on 2026-12-14).
+- `feat/unify-engine` — the migration branch, merged into `main`; kept for now (can be deleted).
+- `fix/restore-device-configs`, `feat/surface-factory`, `NEXT` — earlier phases, all ancestors of
+  `main` now.
+- Key files (all on `main`):
   - `docs/prox-functionality-checklist.md` — acceptance spec + recorded sign-off.
-  - `docs/prox-bug-log.md` — bug/limitation/suspect log (C1–C3 fixed, C4/C5 added, hardware
-    validation table).
+  - `docs/prox-bug-log.md` — bug/limitation/suspect log (S1–S7/C1–C5, hardware validation table).
   - `docs/api-1.3-opportunities.md` — verified 1.3 delta + deferred features.
   - `src/engine/core.ts` — shared runtime (driver/ports/detection/platform filter/page/state/timers).
   - `src/engine/index.ts` — `runSurface()` + `SurfaceDefinition` union (engine dispatch).
   - `src/engine/mcu/index.ts` — `runMcuSurface(api, definition)`.
   - `src/engine/mcu/options.ts` — `McuSurfaceOptions`, `ChannelVisibility`, `defaultMcuOptions`.
   - `src/surfaces/icon_qcon-pro-x/options.ts` — shared Pro X detection + options.
-  - `src/surfaces/icon_qcon-pro-x-v2/definition.ts` — the only buildable Pro X definition.
+  - `src/surfaces/icon_qcon-pro-x/definition.ts` — the only buildable Pro X definition.
 
 ## What is DEFINITELY working (validated)
 
 - `npx tsc --noEmit` → 0 errors, no output.
 - `npm run build` → EXIT 0; builds every discovered definition through `src/entry.ts`
-  (`dist/icon/qcon-pro-x-v2/icon_qcon-pro-x-v2.js` + two `cline-examples` bundles, not exported).
-- Export: `[export] iCON QCon Pro X v2 -> …\Local\icon\qcon-pro-x-v2\icon_qcon-pro-x-v2.js`.
+  (`dist/icon/qcon-pro-x/icon_qcon-pro-x.js` + two `cline-examples` bundles, not exported).
+- Export: `[export] iCON QCon Pro X -> …\Local\icon\qcon-pro-x\icon_qcon-pro-x.js`.
 - `node --check` parses the emitted ES5 bundle.
 - `ONLY=<vendor>_<device>` / `ONLY=<device-folder>` selects one surface, MCU included
-  (`ONLY=qcon-pro-x-v2`).
+  (`ONLY=qcon-pro-x`).
 - Binding-count parity against `..\_baseline\prox-pre-migration.js` (see TL;DR).
 - `npm run verify` (after `npm run build`) — offline harness (`scripts/verify-bundle.mjs`): loads the
   Pro X bundle against a mock `midiremote_api_v1` and asserts 26 invariants (driver/detection, S1–S3,
   S6, C4 meter bytes). The pre-migration baseline fails 10 of them — negative control.
 - Scaffolder: `npm run new:device -- "Acme" "MCU Test" mcu` produces a type-clean MCU definition.
-- On hardware (Cubase 16): identical behaviour to the original script.
+- On hardware (Cubase 16, 2026-12-14): both surfaces (Pro X + QCon Pro XS extender) work; the
+  bug-fix build `6DD0EE03…2C9B` was validated as equal to the original (v2) on 2026-12-09.
 
 ## Environment setup (fresh machine / fresh context)
 
@@ -81,12 +88,13 @@ Migration parity was verified on Cubase 16 on 2026-12-09.
    `Public`; Documents is **not** OneDrive-redirected). `CUBASE_DRIVER_SCRIPTS_PATH` is commented out
    there on purpose — builds only export when it is set (inline or uncommented).
 4. **A/B baseline:** `..\_baseline\prox-pre-migration.js` (SHA256 `1DBE08E6…B9CC`), byte-identical to
-   the original script still installed at `Local\icon\qcon_pro_x\`.
+   the pre-migration script (no longer installed in `Local\icon\qcon_pro_x\`; removed at the cut-over
+   2026-12-14).
 
 ## How to build / test
 
 - Type-check: `npm run tsc` (expect 0 errors, no output).
-- Build all: `npm run build`. Build one surface: `$env:ONLY="qcon-pro-x-v2"; npm run build`
+- Build all: `npm run build`. Build one surface: `$env:ONLY="qcon-pro-x"; npm run build`
   (works for simple and `mcu` surfaces; accepts `<vendor>_<device>` or the device folder).
 - Watch: `npm run dev`. Reload in Cubase: MIDI Remote panel → **Reload Scripts**.
 - **Deploy:** builds only export when the path is set:
@@ -95,12 +103,12 @@ Migration parity was verified on Cubase 16 on 2026-12-09.
   (dotenv does not override an already-set env var).
 - **Regression invariant (no hardware needed):** count `makeValueBinding` / `makeCommandBinding` /
   `makeActionBinding` / `makeSubPage` / `makeHostValueVariable` in
-  `dist\icon\qcon-pro-x-v2\icon_qcon-pro-x-v2.js` and compare with
+  `dist\icon\qcon-pro-x\icon_qcon-pro-x.js` and compare with
   `..\_baseline\prox-pre-migration.js`: migration parity was 28 / 42 / 21 / 19 / 8. After the S2 fix
   the expected counts are 28 / **40** / 21 / 19 / 8 (the two removed `makeCommandBinding` call sites
   are the fader-touch `Meters: Reset` bindings).
 - **Offline verification (no hardware):** `npm run build` then `npm run verify` runs
-  `scripts/verify-bundle.mjs`. It loads `dist\icon\qcon-pro-x-v2\icon_qcon-pro-x-v2.js` in a Node `vm`
+  `scripts/verify-bundle.mjs`. It loads `dist\icon\qcon-pro-x\icon_qcon-pro-x.js` in a Node `vm`
   whose `midiremote_api_v1` is a recording mock (nested Proxy host stubs, so every host value has a
   traceable path such as `…makeMixerBankZone("Stereo Out")#1.…makeMixerBankChannel()#1.mValue`) and
   asserts the invariants: driver identity + port detection, S2 (no fader-touch command binding),
@@ -114,9 +122,7 @@ Migration parity was verified on Cubase 16 on 2026-12-09.
 - **CI (`.github/workflows/build.yml`):** on push/PR runs `npm ci`, `npm run build` and
   `npm run verify --if-present`, then uploads `dist/` as the `dist` artifact (Node 20,
   windows-latest, actions checkout/setup-node/upload-artifact v7). `npm run tsc` is not in CI (it
-  needs the gitignored `.api/v1` SDK types). The workflow is committed on `main` too: GitHub only
-  registers runnable workflows from a valid default-branch copy, and `--if-present` keeps it green
-  on `main`'s old code until the migration merges.
+  needs the gitignored `.api/v1` SDK types).
 
 ## API 1.3 policy (decided with the user)
 
@@ -134,7 +140,8 @@ Migration parity was verified on Cubase 16 on 2026-12-09.
   declares). Two engines exist today, unified at the entry via `runSurface`.
 - **Refactor-migrate, not clean-room rewrite:** the original (wonky) Pro X code is the spec.
 - **No asymmetry:** options live in the definition; the "edit the built .js" workflow is gone.
-- **v2 next to the old version** during validation; the original is retired only afterwards.
+- **v2 next to the old version** during validation; the original is retired afterwards (done
+  2026-12-14: device renamed back to `iCON QCon Pro X`, original script removed).
 
 ## What the migration changed
 
@@ -152,8 +159,10 @@ Migration parity was verified on Cubase 16 on 2026-12-09.
   `engine?: "simple"` discriminator; `src/engine/core.ts` gained `applyPlatformFilter()` /
   `applyPortPairDetection()`.
 - `src/engine/index.ts` dispatches per `engine`; `tsup.config.ts` builds all definitions generically.
-- **Deleted** `src/index.ts` (legacy entry) and `src/surfaces/icon_qcon-pro-x/definition.ts` (it
-  would have produced a second script for the same device name); `options.ts` remains there.
+- **Deleted** `src/index.ts` (legacy entry) and the second Pro X definition (it would have produced
+  a second script for the same device name); at the cut-over (2026-12-14) the migrated definition
+  moved back into `src/surfaces/icon_qcon-pro-x/definition.ts` and took over the device name
+  `iCON QCon Pro X`.
 - Dead config dropped: `hasIndividualScribbleStrips`, `getMouseValueModeButton`,
   `getSupplementaryShiftButtons`, `shallMouseValueModeMapAllEncoders` (bug log C1/C2).
 - `scripts/new-device.mjs` gained an `mcu` template; `@swc/core` is now a declared devDependency
@@ -161,13 +170,13 @@ Migration parity was verified on Cubase 16 on 2026-12-09.
 
 ## REMAINING WORK
 
-The migration is done and validated; the S1–S7/C4 bug round is fixed and hardware-validated.
+The migration and the S1–S7/C4 bug round are complete and hardware-validated; the cut-over (device
+name `iCON QCon Pro X`) is done and `feat/unify-engine` is merged into `main`.
 
-1. **Cut over when convenient:** rename the device from `iCON QCon Pro X v2` to `iCON QCon Pro X`
-   (change `meta.device` in `src/surfaces/icon_qcon-pro-x-v2/definition.ts`, rebuild, re-point the
-   Cubase device). The original script is already removed from `Local/icon/` (2026-12-14).
-2. **Deferred features:** `docs/api-1.3-opportunities.md` (`canPerform()` for the `[API]`-limited
+1. **Deferred features:** `docs/api-1.3-opportunities.md` (`canPerform()` for the `[API]`-limited
    buttons, DirectAccess value conversion for numeric readouts, `mPluginManager`).
+2. **Optional cleanup:** delete the merged branches (`feat/unify-engine`, `feat/surface-factory`,
+   `fix/restore-device-configs`, `NEXT`) locally and on origin.
 
 ## Gotchas / notes
 
@@ -179,15 +188,15 @@ The migration is done and validated; the S1–S7/C4 bug round is fixed and hardw
   built while an undeclared, newer `@swc/core` happened to be installed; a rebuild with the pinned
   1.3.26 (`88F158B4…A8E6`) differs *only* in SWC helper identifiers (`_array_like_to_array` →
   `_arrayLikeToArray`, …) — check with
-  `git diff --no-index <live.js> dist/icon/qcon-pro-x-v2/icon_qcon-pro-x-v2.js`. Use the binding
+  `git diff --no-index <live.js> dist/icon/qcon-pro-x/icon_qcon-pro-x.js`. Use the binding
   counts (migration parity 28/42/21/19/8; current 28/**40**/21/19/8 after the S2 fix), not the hash,
   as the regression invariant.
 - **esbuild 0.19.5 rejects `const`→ES5** when invoked directly; `tsup` works fine with
   `target: "es5"` — always build via `npm run build`/`npx tsup`.
 - `MR_CustomValueVariable`/`MR_Value` don't exist — the SDK type is `MR_SurfaceCustomValueVariable`.
-- **Export folder names differ between builds:** this repo exports `Local/icon/qcon-pro-x-v2/`
-  (slugified), while the original script lives in `Local/icon/qcon_pro_x/` (underscore). Never let
-  two scripts declare the *same* device name.
+- **Export path:** this repo exports `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` (slugified, device
+  `iCON QCon Pro X`). Older/pre-migration builds installed into `Local/icon/qcon_pro_x/` (underscore)
+  with the same device name — never let two scripts declare the *same* device name.
 - `detectionUnit.mPlatformFilter` is a **property** (not a method) and belongs to the detection
   *unit*, not the port pair.
 - `.env`, `.api/`, `dist/`, `node_modules/` are gitignored — recreate `.env`/`.api` on a new machine.
@@ -196,7 +205,8 @@ The migration is done and validated; the S1–S7/C4 bug round is fixed and hardw
   the script, restarting Cubase and letting it re-detect the device. If it recurs, repeat that reset
   and check the port assignment (`Input 1 - Extender` ↔ `iCON QCON Pro XS1 V2.08`).
 - **Hardware results (2026-12-14, Cubase 16):** S2–S5 and C4 confirmed good; both surfaces (Pro X +
-  QCon Pro XS extender) work with build `6DD0EE03…2C9B`.
+  QCon Pro XS extender) work with the bug-fix build `6DD0EE03…2C9B` (v2 name). The cut-over build
+  `59B70C56…DB82B` only renames the device to `iCON QCon Pro X` (no binding changes).
 - **Bug fixes changed the emitted mapping counts on purpose:** the fader-touch `Mixer » Meters: Reset`
   bindings are gone (2 fewer `makeCommandBinding`). Don't "restore parity" against the baseline.
 
@@ -207,8 +217,8 @@ The migration is done and validated; the S1–S7/C4 bug round is fixed and hardw
   `scripts/new-device.mjs`.
 - MCU engine: `src/engine/mcu/{index,options}.ts` → devices (`src/devices/*`), MIDI (`src/midi/*`),
   mapping (`src/mapping/*`), `src/state.ts`.
-- Pro X: `src/surfaces/icon_qcon-pro-x/options.ts` (shared) and
-  `src/surfaces/icon_qcon-pro-x-v2/definition.ts` (the built one).
+- Pro X: `src/surfaces/icon_qcon-pro-x/definition.ts` (the built one) and
+  `src/surfaces/icon_qcon-pro-x/options.ts` (shared detection + options).
 - Spec/logs: `docs/prox-functionality-checklist.md`, `docs/prox-bug-log.md`,
   `docs/api-1.3-opportunities.md`.
 - Baseline for A/B: `..\_baseline\prox-pre-migration.js`.
@@ -216,10 +226,11 @@ The migration is done and validated; the S1–S7/C4 bug round is fixed and hardw
 ## Suggested first command when resuming
 
 ```
-git checkout feat/unify-engine && git pull
+git checkout main && git pull
 npm ci
 # re-create .api/v1 from Cubase 16 if missing (see Environment setup)
 npm run tsc          # must be 0, no output
 $env:CUBASE_DRIVER_SCRIPTS_PATH="$env:TEMP\cubase_export_test"; npm run build   # must be EXIT 0
+npm run verify       # 26 checks
 ```
-Then start at **REMAINING WORK step 1** (fixing the pre-existing bugs).
+Then see **REMAINING WORK** (deferred features / optional branch cleanup).
