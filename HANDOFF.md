@@ -109,9 +109,11 @@ needs a hardware pass (S2/S3/S4/S5).
   `mDefaults` return 8 send slots / 4 cue channels; the script does not need Cubase or the `.api`
   files.
 - **CI (`.github/workflows/build.yml`):** on push/PR runs `npm ci`, `npm run build` and
-  `npm run verify`, then uploads `dist/` as the `dist` artifact (Node 20, windows-latest).
-  `npm run tsc` is not in CI (it needs the gitignored `.api/v1` SDK types). The fixed workflow is
-  committed on `main` too, because GitHub registers runnable workflows from the default branch.
+  `npm run verify --if-present`, then uploads `dist/` as the `dist` artifact (Node 20,
+  windows-latest, actions checkout/setup-node/upload-artifact v7). `npm run tsc` is not in CI (it
+  needs the gitignored `.api/v1` SDK types). The workflow is committed on `main` too: GitHub only
+  registers runnable workflows from a valid default-branch copy, and `--if-present` keeps it green
+  on `main`'s old code until the migration merges.
 
 ## API 1.3 policy (decided with the user)
 
