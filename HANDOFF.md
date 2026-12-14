@@ -108,6 +108,9 @@ needs a hardware pass (S2/S3/S4/S5).
   exit 1, runtime command bindings 62 vs 45 = the 17 removed `Meters: Reset` bindings). The mock's
   `mDefaults` return 8 send slots / 4 cue channels; the script does not need Cubase or the `.api`
   files.
+- **CI (`.github/workflows/build.yml`):** on push/PR runs `npm ci`, `npm run tsc` (only when the
+  gitignored `.api/v1` SDK types are present — skipped on GitHub runners), `npm run build` and
+  `npm run verify`, then uploads `dist/` as the `dist` artifact (Node 20, windows-latest).
 
 ## API 1.3 policy (decided with the user)
 
