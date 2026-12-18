@@ -889,18 +889,13 @@ export const focusedInsertEffect = (
             page.makeActionBinding(jogWheel.mJogLeftValue, actions.mPrevBank).setSubPage(subPage);
             page.makeActionBinding(jogWheel.mJogRightValue, actions.mNextBank).setSubPage(subPage);
           }
-          jogWheel.mJogLeftValue.mOnProcessValueChange = (context, value) => {
-            if (value && encoderPage.isActive.get(context)) {
-              console.log("[plugin-page] jog left");
-              updateBank(context, -1);
+          jogWheel.addJogCallback((context, integerDifference) => {
+            if (!encoderPage.isActive.get(context)) {
+              return;
             }
-          };
-          jogWheel.mJogRightValue.mOnProcessValueChange = (context, value) => {
-            if (value && encoderPage.isActive.get(context)) {
-              console.log("[plugin-page] jog right");
-              updateBank(context, +1);
-            }
-          };
+            console.log("[plugin-page] jog " + (integerDifference < 0 ? "left" : "right"));
+            updateBank(context, integerDifference < 0 ? -1 : +1);
+          });
         }
       }
 

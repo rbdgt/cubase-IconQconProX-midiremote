@@ -2,6 +2,7 @@ import { RelativeSignedBitCCHandler } from "/midi/RelativeSignedBitCCHandler";
 
 class JogWheelDecorator {
   private differenceReceiver = new RelativeSignedBitCCHandler(this.surface);
+  private jogCallbacks: ((context: MR_ActiveDevice, integerDifference: number) => void)[] = [];
 
   constructor(
     private surface: MR_DeviceSurface,
@@ -11,6 +12,15 @@ class JogWheelDecorator {
   mKnobModeEnabledValue = this.surface.makeCustomValueVariable("jogWheelKnobModeEnabled");
   mJogRightValue = this.surface.makeCustomValueVariable("jogWheelJogRight");
   mJogLeftValue = this.surface.makeCustomValueVariable("jogWheelJogLeft");
+
+  /**
+   * Registers a callback that receives every jog step (negative = left, positive = right).
+   * Unlike `mJogLeftValue/mJogRightValue.mOnProcessValueChange` this also fires for values set
+   * programmatically via `setProcessValue`, which the value variables alone do not report.
+   */
+  addJogCallback = (callback: (context: MR_ActiveDevice, integerDifference: number) => void) => {
+    this.jogCallbacks.push(callback);
+  };
 
   bindToControlChange = (input: MR_DeviceMidiInput, controlChangeNumber: number) => {
     this.differenceReceiver.bindToCC(input, controlChangeNumber);
@@ -28,6 +38,9 @@ class JogWheelDecorator {
             this.mJogLeftValue.setProcessValue(context, 1);
           } else {
             this.mJogRightValue.setProcessValue(context, 1);
+          }
+          for (const callback of this.jogCallbacks) {
+            callback(context, integerDifference);
           }
         }
       }
