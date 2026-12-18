@@ -355,14 +355,35 @@ export const focusedInsertEffect = (
       let currentBank = 1;
       // Number of parameter banks of the current plugin; 0 = not learned yet.
       let currentBankCount = 0;
-      // Titles of the 8 main-unit encoders (used as page content signature) and the signature of
-      // the first parameter bank, for wrap detection.
+      // Titles & normalized values of the 8 main-unit encoders form the page content signature
+      // used to detect bank wrap/clamp; firstPageSig is the signature of the first parameter bank.
       const mainTitles: string[] = [];
+      const mainEncoders: MR_SurfaceValue[] = [];
       let firstPageSig: string | null = null;
-      let pendingBankCheck: { previousBank: number; delta: number; sigBefore: string } | null =
-        null;
-      const pageSignature = () => mainTitles.join("|");
-      const isNonEmptySignature = (signature: string) => signature.replace(/\|/g, "") !== "";
+      let pendingBankCheck: {
+        previousBank: number;
+        delta: number;
+        sigBefore: string;
+        retried: boolean;
+      } | null = null;
+      let scrubModeEnabled = true;
+      const pageSignature = (context: MR_ActiveDevice) => {
+        const parts: string[] = [];
+        for (let i = 0; i < 8; i++) {
+          const surfaceValue = mainEncoders[i];
+          let value = "";
+          if (surfaceValue) {
+            try {
+              value = String(Math.round(surfaceValue.getProcessValue(context) * 1000));
+            } catch (error) {
+              value = "?";
+            }
+          }
+          parts.push((mainTitles[i] || "") + "@" + value);
+        }
+        return parts.join("|");
+      };
+      const isNonEmptySignature = (signature: string) => signature.replace(/[|@]/g, "") !== "";
 
       const setBannerState = (context: MR_ActiveDevice) => {
         const pageSuffix =
@@ -496,8 +517,8 @@ export const focusedInsertEffect = (
         }
       };
 
-      // Track the titles of the 8 main-unit encoders: they form the page content signature used
-      // to detect bank wrap/clamp. Pure JS in the callback (no host calls).
+      // Track the titles of the 8 main-unit encoders: together with their values they form the
+      // page content signature used to detect bank wrap/clamp. Pure JS in the callback.
       let mainChannelCount = 0;
       for (let i = 0; i < mappingDependencies.channelElements.length && mainChannelCount < 8; i++) {
         if (isExtenderChannel(i)) {
@@ -506,10 +527,11 @@ export const focusedInsertEffect = (
         const mainIndex = mainChannelCount;
         mainChannelCount++;
         const pluginEncoder = mappingDependencies.channelElements[i].encoder;
+        mainEncoders[mainIndex] = pluginEncoder.mEncoderValue;
         pluginEncoder.mOnEncoderValueTitleChange.addCallback((context, title1) => {
           mainTitles[mainIndex] = title1 || "";
           if (currentBank === 1 && encoderPage.isActive.get(context)) {
-            const signature = pageSignature();
+            const signature = pageSignature(context);
             if (isNonEmptySignature(signature)) {
               firstPageSig = signature;
             }
@@ -692,11 +714,10 @@ export const focusedInsertEffect = (
         // wraps around on "next" but clamps on "prev".
         const checkPendingBank = (context: MR_ActiveDevice) => {
           const check = pendingBankCheck;
-          pendingBankCheck = null;
           if (!check) {
             return;
           }
-          const sigAfter = pageSignature();
+          const sigAfter = pageSignature(context);
           const changed = sigAfter !== check.sigBefore;
           console.log(
             "[plugin-page] bank check: dir=" +
@@ -716,6 +737,19 @@ export const focusedInsertEffect = (
               " firstSig=" +
               JSON.stringify(firstPageSig),
           );
+          if (!changed && !check.retried) {
+            // The host may update the parameter values asynchronously - re-check once more.
+            check.retried = true;
+            console.log("[plugin-page] bank check: no change yet -> retry");
+            timerUtils.setTimeout(
+              context,
+              "pluginSlotBankCheck",
+              (timeoutContext) => checkPendingBank(timeoutContext),
+              0.4,
+            );
+            return;
+          }
+          pendingBankCheck = null;
           if (check.delta < 0) {
             if (!changed) {
               // The host clamps at the first page.
@@ -753,7 +787,7 @@ export const focusedInsertEffect = (
             return;
           }
           const previousBank = currentBank;
-          const sigBefore = pageSignature();
+          const sigBefore = pageSignature(context);
           if (previousBank === 1 && isNonEmptySignature(sigBefore)) {
             firstPageSig = sigBefore;
           }
@@ -763,7 +797,12 @@ export const focusedInsertEffect = (
           } else {
             currentBank = currentBank <= 1 ? 1 : currentBank - 1;
           }
-          pendingBankCheck = { previousBank: previousBank, delta: delta, sigBefore: sigBefore };
+          pendingBankCheck = {
+            previousBank: previousBank,
+            delta: delta,
+            sigBefore: sigBefore,
+            retried: false,
+          };
           console.log(
             "[plugin-page] bank " +
               (delta < 0 ? "prev" : "next") +
@@ -785,6 +824,42 @@ export const focusedInsertEffect = (
         };
         channelButtons.left.addPressCallback((context) => updateBank(context, -1));
         channelButtons.right.addPressCallback((context) => updateBank(context, +1));
+
+        if (device === mainDevices[0]) {
+          // Scrub wheel: in Scrub mode the wheel pages through the plugin's parameter banks while
+          // the Plug-In page is active. The "Scrub" sub page of the "Jog Wheel" area is the
+          // initially active one; each Scrub button press toggles between Scrub and Jog mode.
+          const scrubButton = device.controlSectionElements.buttons.scrub;
+          if (scrubButton) {
+            scrubButton.addPressCallback((context) => {
+              scrubModeEnabled = !scrubModeEnabled;
+              console.log("[plugin-page] scrub mode -> " + scrubModeEnabled);
+            });
+          }
+          const jogWheel = device.controlSectionElements.jogWheel;
+          const jogStep = (context: MR_ActiveDevice, delta: number) => {
+            if (!encoderPage.isActive.get(context) || !scrubModeEnabled || !lastMapping) {
+              return;
+            }
+            console.log("[plugin-page] jog " + (delta < 0 ? "left" : "right"));
+            try {
+              (delta < 0 ? actions.mPrevBank : actions.mNextBank).trigger(lastMapping);
+            } catch (error) {
+              console.log("[plugin-page] jog trigger error: " + String(error));
+            }
+            updateBank(context, delta);
+          };
+          jogWheel.mJogLeftValue.mOnProcessValueChange = (context, value) => {
+            if (value) {
+              jogStep(context, -1);
+            }
+          };
+          jogWheel.mJogRightValue.mOnProcessValueChange = (context, value) => {
+            if (value) {
+              jogStep(context, +1);
+            }
+          };
+        }
       }
 
       // Light up the channel navigation buttons ("page" buttons) while the Plug-In page is active:
