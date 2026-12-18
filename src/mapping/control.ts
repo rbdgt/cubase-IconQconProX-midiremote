@@ -5,6 +5,16 @@ import { setLedBlinkGate } from "/midi/ledBlink";
 import { GlobalState } from "/state";
 
 /**
+ * Sub pages of the "Jog Wheel" sub page area, exposed so encoder pages can temporarily override
+ * the wheel behaviour (the Plug-In page turns the wheel into a plugin parameter bank scroll).
+ */
+export const jogWheelSubPages: {
+  scrub?: MR_SubPage;
+  jog?: MR_SubPage;
+  overrideSubPage?: MR_SubPage;
+} = {};
+
+/**
  * Sets LED states for buttons that change behavior when Shift is held.
  */
 function setShiftableButtonsLedValues(
@@ -198,9 +208,16 @@ export function bindControlSection(
   const jogSubPageArea = page.makeSubPageArea("Jog Wheel");
   const scrubSubPage = jogSubPageArea.makeSubPage("Scrub"); 
   const jogSubPage = jogSubPageArea.makeSubPage("Jog");
+  const overrideSubPage = jogSubPageArea.makeSubPage("Jog Wheel Overridden");
+  jogWheelSubPages.scrub = scrubSubPage;
+  jogWheelSubPages.jog = jogSubPage;
+  jogWheelSubPages.overrideSubPage = overrideSubPage;
   const scrubButton = controlSectionElements.buttons.scrub; 
 
-  page.makeActionBinding(scrubButton.mSurfaceValue, jogSubPageArea.mAction.mNext); 
+  // Explicit toggle between the Scrub and Jog sub pages (instead of cycling the whole area, so
+  // the override sub page is only entered programmatically by the Plug-In encoder page).
+  page.makeActionBinding(scrubButton.mSurfaceValue, jogSubPage.mAction.mActivate).setSubPage(scrubSubPage);
+  page.makeActionBinding(scrubButton.mSurfaceValue, scrubSubPage.mAction.mActivate).setSubPage(jogSubPage);
 
   jogSubPage.mOnActivate = (context) => scrubButton.setLedValue(context, 1); 
   scrubSubPage.mOnActivate = (context) => scrubButton.setLedValue(context, 0);

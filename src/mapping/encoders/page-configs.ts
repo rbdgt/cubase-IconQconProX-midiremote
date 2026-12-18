@@ -8,6 +8,7 @@ import {
 import { EncoderDisplayMode, LedPushEncoder } from "/decorators/surface-elements/LedPushEncoder";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { createElements } from "/util";
+import { jogWheelSubPages } from "../control";
 
 const sendSlotsCount = mDefaults.getNumberOfSendSlots();
 
@@ -367,6 +368,38 @@ export const focusedInsertEffect = (
         retried: boolean;
       } | null = null;
       let scrubModeEnabled = true;
+      let isJogOverrideActive = false;
+      // Switches the "Jog Wheel" sub page area to its binding-less override sub page while the
+      // Plug-In page is active (and back to Scrub/Jog on deactivation).
+      const applyJogOverride = (mapping: MR_ActiveMapping) => {
+        const subPage = jogWheelSubPages.overrideSubPage;
+        if (!subPage) {
+          return;
+        }
+        try {
+          subPage.mAction.mActivate.trigger(mapping);
+          isJogOverrideActive = true;
+          console.log("[plugin-page] jog override on");
+        } catch (error) {
+          console.log("[plugin-page] jog override error: " + String(error));
+        }
+      };
+      const removeJogOverride = (mapping: MR_ActiveMapping) => {
+        if (!isJogOverrideActive) {
+          return;
+        }
+        const subPage = scrubModeEnabled ? jogWheelSubPages.scrub : jogWheelSubPages.jog;
+        if (!subPage) {
+          return;
+        }
+        try {
+          subPage.mAction.mActivate.trigger(mapping);
+          isJogOverrideActive = false;
+          console.log("[plugin-page] jog override off");
+        } catch (error) {
+          console.log("[plugin-page] jog override error: " + String(error));
+        }
+      };
       const pageSignature = (context: MR_ActiveDevice) => {
         const parts: string[] = [];
         for (let i = 0; i < 8; i++) {
@@ -489,6 +522,9 @@ export const focusedInsertEffect = (
           pendingBankCheck = null;
         }
         if (encoderPage.isActive.get(context)) {
+          if (!isJogOverrideActive) {
+            applyJogOverride(mapping);
+          }
           setBannerState(context);
         }
       };
@@ -826,37 +862,39 @@ export const focusedInsertEffect = (
         channelButtons.right.addPressCallback((context) => updateBank(context, +1));
 
         if (device === mainDevices[0]) {
-          // Scrub wheel: in Scrub mode the wheel pages through the plugin's parameter banks while
-          // the Plug-In page is active. The "Scrub" sub page of the "Jog Wheel" area is the
-          // initially active one; each Scrub button press toggles between Scrub and Jog mode.
+          // Scrub wheel: while the Plug-In page is active the wheel pages through the plugin's
+          // parameter banks. The host action is driven by action bindings (jog value -> bank
+          // action); the callbacks below only track the page for the banner suffix. The Jog Wheel
+          // sub page area is switched to its binding-less override sub page while this page is
+          // active (see applyJogOverride), so no Jog/Nudge commands fire on the wheel.
           const scrubButton = device.controlSectionElements.buttons.scrub;
           if (scrubButton) {
             scrubButton.addPressCallback((context) => {
+              if (encoderPage.isActive.get(context)) {
+                // While overridden the Scrub button has no binding (wheel always pages banks).
+                return;
+              }
               scrubModeEnabled = !scrubModeEnabled;
               console.log("[plugin-page] scrub mode -> " + scrubModeEnabled);
             });
           }
           const jogWheel = device.controlSectionElements.jogWheel;
-          const jogStep = (context: MR_ActiveDevice, delta: number) => {
-            if (!encoderPage.isActive.get(context) || !scrubModeEnabled || !lastMapping) {
-              return;
-            }
-            console.log("[plugin-page] jog " + (delta < 0 ? "left" : "right"));
-            try {
-              (delta < 0 ? actions.mPrevBank : actions.mNextBank).trigger(lastMapping);
-            } catch (error) {
-              console.log("[plugin-page] jog trigger error: " + String(error));
-            }
-            updateBank(context, delta);
-          };
+          for (const subPage of mappingDependencies.options.mapChannelButtonsToParameterPageNavigation
+            ? [subPages.default, subPages.flip]
+            : [subPages.defaultShift, subPages.flipShift]) {
+            page.makeActionBinding(jogWheel.mJogLeftValue, actions.mPrevBank).setSubPage(subPage);
+            page.makeActionBinding(jogWheel.mJogRightValue, actions.mNextBank).setSubPage(subPage);
+          }
           jogWheel.mJogLeftValue.mOnProcessValueChange = (context, value) => {
-            if (value) {
-              jogStep(context, -1);
+            if (value && encoderPage.isActive.get(context)) {
+              console.log("[plugin-page] jog left");
+              updateBank(context, -1);
             }
           };
           jogWheel.mJogRightValue.mOnProcessValueChange = (context, value) => {
-            if (value) {
-              jogStep(context, +1);
+            if (value && encoderPage.isActive.get(context)) {
+              console.log("[plugin-page] jog right");
+              updateBank(context, +1);
             }
           };
         }
@@ -898,6 +936,9 @@ export const focusedInsertEffect = (
         pageActivatedAt = performance.now();
         originalOnActivated(context);
         setChannelButtonLeds(context, 1);
+        if (lastMapping) {
+          applyJogOverride(lastMapping);
+        }
         setBannerState(context);
       };
 
@@ -906,6 +947,9 @@ export const focusedInsertEffect = (
         console.log("[plugin-page] onDeactivated -> channel LEDs off");
         originalOnDeactivated(context);
         setChannelButtonLeds(context, 0);
+        if (lastMapping) {
+          removeJogOverride(lastMapping);
+        }
         globalState.activeEncoderPageBannerSuffix.set(context, "");
       };
     },
