@@ -366,11 +366,10 @@ export const focusedInsertEffect = (
         globalState.activeEncoderPageName.set(context, sanitized);
       };
 
-      // TEMPORARY diagnostics: inspect the DirectAccess insert-slot tree (for an "Insert N" label).
-      let slotTreeLogs = 0;
-      const logSlotTree = (mapping: MR_ActiveMapping) => {
-        if (slotTreeLogs >= 3) return;
-        slotTreeLogs++;
+      // Scans the DirectAccess insert-slot tree of the selected track and returns the title
+      // (slot number as string) of the last occupied slot, or null when unavailable.
+      const scanInsertSlots = (mapping: MR_ActiveMapping, verbose: boolean) => {
+        let lastOccupiedTitle: string | null = null;
         try {
           const da = page.mHostAccess.makeDirectAccess(
             page.mHostAccess.mTrackSelection.mMixerChannel,
@@ -386,33 +385,51 @@ export const focusedInsertEffect = (
               break;
             }
           }
-          console.log(
-            "[plugin-page] DA base=" + base + " children=" + childCount + " inserts=" + insertsId,
-          );
+          if (verbose) {
+            console.log(
+              "[plugin-page] DA base=" + base + " children=" + childCount + " inserts=" + insertsId,
+            );
+          }
           if (typeof insertsId === "number") {
             const slotCount = da.getNumberOfChildObjects(mapping, insertsId);
-            console.log("[plugin-page] DA inserts has " + slotCount + " slots");
+            if (verbose) console.log("[plugin-page] DA inserts has " + slotCount + " slots");
             for (let s = 0; s < slotCount; s++) {
               const sid = da.getChildObjectID(mapping, insertsId, s);
-              console.log(
-                "[plugin-page] DA slot[" +
-                  s +
-                  "] id=" +
-                  sid +
-                  " type=" +
-                  da.getObjectTypeName(mapping, sid) +
-                  " title=" +
-                  JSON.stringify(da.getObjectTitle(mapping, sid)) +
-                  " uniqueName=" +
-                  JSON.stringify(da.getObjectUniqueName(mapping, sid)) +
-                  " children=" +
-                  da.getNumberOfChildObjects(mapping, sid),
-              );
+              const title = da.getObjectTitle(mapping, sid);
+              const children = da.getNumberOfChildObjects(mapping, sid);
+              if (children > 0) {
+                lastOccupiedTitle = title;
+              }
+              if (verbose) {
+                console.log(
+                  "[plugin-page] DA slot[" +
+                    s +
+                    "] id=" +
+                    sid +
+                    " type=" +
+                    da.getObjectTypeName(mapping, sid) +
+                    " title=" +
+                    JSON.stringify(title) +
+                    " uniqueName=" +
+                    JSON.stringify(da.getObjectUniqueName(mapping, sid)) +
+                    " children=" +
+                    children,
+                );
+              }
             }
           }
         } catch (error) {
           console.log("[plugin-page] DA error: " + String(error));
         }
+        return lastOccupiedTitle;
+      };
+
+      // TEMPORARY diagnostics: inspect the DirectAccess insert-slot tree (for an "Insert N" label).
+      let slotTreeLogs = 0;
+      const logSlotTree = (mapping: MR_ActiveMapping) => {
+        if (slotTreeLogs >= 3) return;
+        slotTreeLogs++;
+        scanInsertSlots(mapping, true);
       };
 
       // TEMPORARY diagnostics (plugin-page): learn what the viewer callbacks provide.
@@ -452,27 +469,85 @@ export const focusedInsertEffect = (
       };
 
       // Plug-In button: switch to the next insert slot (plugin) of the selected track.
-      // Shift + Plug-In: switch to the previous insert slot. At the end of the list, wrap around to
-      // the first plugin via the viewer's mReset action (checked after a short delay so the host
-      // has applied the mNext step).
+      // Shift + Plug-In: switch to the previous insert slot. The viewer does not wrap on its own,
+      // so both ends are handled here after a short delay (the host applies mNext/mPrev
+      // asynchronously):
+      //  - at the end (title unchanged after "next"): mReset jumps to the first plugin.
+      //  - at the start (title unchanged after "prev"): walk forward to the last occupied slot
+      //    (from the DirectAccess slot list) by triggering mNext repeatedly.
+      let reverseWrapTarget: string | null = null;
+      let reverseWrapAttempts = 0;
+
+      const stepReverseWrap = (context: MR_ActiveDevice) => {
+        if (reverseWrapTarget === null || !lastMapping) {
+          return;
+        }
+        if (currentSlotTitle === reverseWrapTarget) {
+          console.log(
+            "[plugin-page] wrap prev: reached " + JSON.stringify(currentSlotTitle),
+          );
+          reverseWrapTarget = null;
+          return;
+        }
+        if (reverseWrapAttempts >= 20) {
+          console.log(
+            "[plugin-page] wrap prev: gave up, title=" + JSON.stringify(currentSlotTitle),
+          );
+          reverseWrapTarget = null;
+          return;
+        }
+        reverseWrapAttempts++;
+        console.log(
+          "[plugin-page] wrap prev: step " +
+            reverseWrapAttempts +
+            " from " +
+            JSON.stringify(currentSlotTitle),
+        );
+        viewerActions.mNext.trigger(lastMapping);
+        // A unique timeout ID per attempt: the timer tick deletes the entry after invoking the
+        // callback, which would remove a timeout re-registered under the same ID.
+        timerUtils.setTimeout(
+          context,
+          "pluginSlotReverseWrap_" + reverseWrapAttempts,
+          (timeoutContext) => stepReverseWrap(timeoutContext),
+          0.25,
+        );
+      };
+
       const scheduleWrapCheck = (
         context: MR_ActiveDevice,
         mapping: MR_ActiveMapping,
         beforeTitle: string,
+        isPrev: boolean,
       ) => {
         timerUtils.setTimeout(
           context,
           "pluginSlotWrapCheck",
-          () => {
+          (timeoutContext) => {
             console.log(
-              "[plugin-page] wrap check: before=" +
+              "[plugin-page] wrap check: dir=" +
+                (isPrev ? "prev" : "next") +
+                " before=" +
                 JSON.stringify(beforeTitle) +
                 " now=" +
                 JSON.stringify(currentSlotTitle),
             );
-            if (currentSlotTitle === beforeTitle) {
+            if (currentSlotTitle !== beforeTitle) {
+              return;
+            }
+            if (!isPrev) {
               console.log("[plugin-page] at end -> mReset");
               viewerActions.mReset.trigger(mapping);
+              return;
+            }
+            const target = scanInsertSlots(mapping, false);
+            console.log(
+              "[plugin-page] at start -> wrap prev, target=" + JSON.stringify(target),
+            );
+            if (target !== null && target !== currentSlotTitle) {
+              reverseWrapTarget = target;
+              reverseWrapAttempts = 0;
+              stepReverseWrap(timeoutContext);
             }
           },
           0.15,
@@ -496,12 +571,15 @@ export const focusedInsertEffect = (
             // This press was the one that just activated the page.
             return;
           }
-          if (globalState.isShiftModeActive.get(context)) {
-            return;
-          }
-          console.log("[plugin-page] next pressed, before=" + JSON.stringify(currentSlotTitle));
+          const isPrev = Boolean(globalState.isShiftModeActive.get(context));
+          console.log(
+            "[plugin-page] press dir=" +
+              (isPrev ? "prev" : "next") +
+              ", before=" +
+              JSON.stringify(currentSlotTitle),
+          );
           if (lastMapping) {
-            scheduleWrapCheck(context, lastMapping, currentSlotTitle);
+            scheduleWrapCheck(context, lastMapping, currentSlotTitle, isPrev);
           } else {
             console.log("[plugin-page] no mapping captured - wrap check skipped");
           }
