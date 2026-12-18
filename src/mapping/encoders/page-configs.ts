@@ -746,8 +746,8 @@ export const focusedInsertEffect = (
         }
 
         // Track the parameter bank page for the " - N/M" banner suffix. No host calls here: the
-        // page count is learned from the page content signature (see checkPendingBank), the host
-        // wraps around on "next" but clamps on "prev".
+        // page count is learned from the page content signature (see checkPendingBank). The host
+        // wraps around in both directions (next on the last page -> 1, prev on page 1 -> last).
         const checkPendingBank = (context: MR_ActiveDevice) => {
           const check = pendingBankCheck;
           if (!check) {
@@ -790,6 +790,9 @@ export const focusedInsertEffect = (
             if (!changed) {
               // The host clamps at the first page.
               currentBank = check.previousBank;
+            } else if (check.previousBank === 1 && currentBankCount > 1) {
+              // The host wrapped around to the last page.
+              currentBank = currentBankCount;
             }
           } else if (!changed) {
             // The host clamps at the last page: the previous bank was the last one.
@@ -831,7 +834,8 @@ export const focusedInsertEffect = (
             currentBank =
               currentBankCount > 0 && currentBank >= currentBankCount ? 1 : currentBank + 1;
           } else {
-            currentBank = currentBank <= 1 ? 1 : currentBank - 1;
+            currentBank =
+              currentBank <= 1 ? (currentBankCount > 1 ? currentBankCount : 1) : currentBank - 1;
           }
           pendingBankCheck = {
             previousBank: previousBank,
