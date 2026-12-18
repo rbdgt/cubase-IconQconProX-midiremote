@@ -349,9 +349,18 @@ export const focusedInsertEffect = (
       const viewerActions = insertEffectsViewer.mAction;
 
       let currentPluginName = "";
-      const setPageName = (context: MR_ActiveDevice) => {
+      let currentSlotTitle = "";
+
+      const setBannerState = (context: MR_ActiveDevice) => {
+        const suffix = currentSlotTitle ? " - Insert " + currentSlotTitle : "";
+        globalState.activeEncoderPageBannerSuffix.set(context, suffix);
         const sanitized = (currentPluginName || "Plugin").replace(/[^\x00-\x7F]/g, "");
-        console.log("[plugin-page] page name -> " + JSON.stringify(sanitized));
+        console.log(
+          "[plugin-page] banner suffix -> " +
+            JSON.stringify(suffix) +
+            ", plugin -> " +
+            JSON.stringify(sanitized),
+        );
         globalState.activeEncoderPageName.set(context, sanitized);
       };
 
@@ -406,8 +415,10 @@ export const focusedInsertEffect = (
 
       // TEMPORARY diagnostics (plugin-page): learn what the viewer callbacks provide.
       insertEffectsViewer.mOnTitleChange = (context, mapping, title) => {
+        currentSlotTitle = title || "";
         console.log("[plugin-page] viewer title: " + JSON.stringify(title));
         if (encoderPage.isActive.get(context)) {
+          setBannerState(context);
           logSlotTree(mapping);
         }
       };
@@ -431,19 +442,52 @@ export const focusedInsertEffect = (
             JSON.stringify(formatVersion),
         );
         if (encoderPage.isActive.get(context)) {
-          setPageName(context);
+          setBannerState(context);
         }
         logSlotTree(mapping);
       };
 
       // Plug-In button: switch to the next insert slot (plugin) of the selected track.
-      // Shift + Plug-In: switch to the previous insert slot.
+      // Shift + Plug-In: switch to the previous insert slot. Wraps around at the end via mReset.
+      const stepSlot = (context: MR_ActiveDevice, mapping: MR_ActiveMapping, dir: number) => {
+        const beforeTitle = currentSlotTitle;
+        console.log("[plugin-page] step dir=" + dir + " before=" + JSON.stringify(beforeTitle));
+        if (dir > 0) {
+          viewerActions.mNext.trigger(mapping);
+        } else {
+          viewerActions.mPrev.trigger(mapping);
+        }
+        console.log("[plugin-page] step after=" + JSON.stringify(currentSlotTitle));
+        if (dir > 0 && currentSlotTitle === beforeTitle) {
+          console.log("[plugin-page] at end -> mReset");
+          viewerActions.mReset.trigger(mapping);
+          console.log("[plugin-page] after reset=" + JSON.stringify(currentSlotTitle));
+        }
+        if (encoderPage.isActive.get(context)) {
+          setBannerState(context);
+        }
+      };
+
       for (const button of pageGroup.activatorButtons) {
         for (const subPage of [subPages.default, subPages.flip]) {
-          page.makeActionBinding(button.mSurfaceValue, viewerActions.mNext).setSubPage(subPage);
+          page
+            .makeValueBinding(
+              button.mSurfaceValue,
+              page.mCustom.makeHostValueVariable("pluginSlotNext"),
+            )
+            .setSubPage(subPage).mOnValueChange = (context, mapping, value) => {
+            if (value) stepSlot(context, mapping, 1);
+          };
         }
         for (const subPage of [subPages.defaultShift, subPages.flipShift]) {
-          page.makeActionBinding(button.mSurfaceValue, viewerActions.mPrev).setSubPage(subPage);
+          page
+            .makeValueBinding(
+              button.mSurfaceValue,
+              page.mCustom.makeHostValueVariable("pluginSlotPrev"),
+            )
+            .setSubPage(subPage).mOnValueChange = (context, mapping, value) => {
+            if (value) stepSlot(context, mapping, -1);
+          };
         }
       }
 
@@ -466,6 +510,9 @@ export const focusedInsertEffect = (
       // Light up the channel navigation buttons ("page" buttons) while the Plug-In page is active:
       // on this page they page through the plugin's parameter banks.
       const setChannelButtonLeds = (context: MR_ActiveDevice, value: number) => {
+        console.log(
+          "[plugin-page] channel LEDs value=" + value + " (devices=" + mainDevices.length + ")",
+        );
         for (const device of mainDevices) {
           const channelButtons = device.controlSectionElements.buttons.navigation.channel;
           const leftNote = channelButtons.left.getNote();
@@ -495,7 +542,7 @@ export const focusedInsertEffect = (
         console.log("[plugin-page] onActivated (devices=" + mainDevices.length + ")");
         originalOnActivated(context);
         setChannelButtonLeds(context, 1);
-        setPageName(context);
+        setBannerState(context);
       };
 
       const originalOnDeactivated = encoderPage.onDeactivated.bind(encoderPage);
@@ -503,6 +550,7 @@ export const focusedInsertEffect = (
         console.log("[plugin-page] onDeactivated -> channel LEDs off");
         originalOnDeactivated(context);
         setChannelButtonLeds(context, 0);
+        globalState.activeEncoderPageBannerSuffix.set(context, "");
       };
     },
   };
