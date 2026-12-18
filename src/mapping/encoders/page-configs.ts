@@ -297,6 +297,7 @@ export const focusedInsertEffect = (
 ): EncoderPageConfig => {
   const insertEffectsViewer = hostAccess.mTrackSelection.mMixerChannel.mInsertAndStripEffects
     .makeInsertEffectViewer("Inserts")
+    .followPluginWindowInFocus()
     .excludeEmptySlots();
   const parameterBankZone = insertEffectsViewer.mParameterBankZone;
 
@@ -342,23 +343,83 @@ export const focusedInsertEffect = (
     areAssignmentsChannelRelated: false,
 
     enhanceMapping(encoderPage, pageGroup, mappingDependencies) {
-      const { page, mainDevices } = mappingDependencies;
+      const { page, mainDevices, globalState } = mappingDependencies;
       const subPages = encoderPage.subPages;
       const actions = parameterBankZone.mAction;
       const viewerActions = insertEffectsViewer.mAction;
 
+      let currentPluginName = "";
+      const setPageName = (context: MR_ActiveDevice) => {
+        const sanitized = (currentPluginName || "Plugin").replace(/[^\x00-\x7F]/g, "");
+        console.log("[plugin-page] page name -> " + JSON.stringify(sanitized));
+        globalState.activeEncoderPageName.set(context, sanitized);
+      };
+
+      // TEMPORARY diagnostics: inspect the DirectAccess insert-slot tree (for an "Insert N" label).
+      let slotTreeLogs = 0;
+      const logSlotTree = (mapping: MR_ActiveMapping) => {
+        if (slotTreeLogs >= 3) return;
+        slotTreeLogs++;
+        try {
+          const da = page.mHostAccess.makeDirectAccess(
+            page.mHostAccess.mTrackSelection.mMixerChannel,
+          );
+          da.activate(mapping);
+          const base = da.getBaseObjectID(mapping);
+          const childCount = da.getNumberOfChildObjects(mapping, base);
+          let insertsId: number | undefined;
+          for (let i = 0; i < childCount; i++) {
+            const id = da.getChildObjectID(mapping, base, i);
+            if (da.getObjectTypeName(mapping, id) === "Inserts") {
+              insertsId = id;
+              break;
+            }
+          }
+          console.log(
+            "[plugin-page] DA base=" + base + " children=" + childCount + " inserts=" + insertsId,
+          );
+          if (typeof insertsId === "number") {
+            const slotCount = da.getNumberOfChildObjects(mapping, insertsId);
+            console.log("[plugin-page] DA inserts has " + slotCount + " slots");
+            for (let s = 0; s < slotCount; s++) {
+              const sid = da.getChildObjectID(mapping, insertsId, s);
+              console.log(
+                "[plugin-page] DA slot[" +
+                  s +
+                  "] id=" +
+                  sid +
+                  " type=" +
+                  da.getObjectTypeName(mapping, sid) +
+                  " title=" +
+                  JSON.stringify(da.getObjectTitle(mapping, sid)) +
+                  " uniqueName=" +
+                  JSON.stringify(da.getObjectUniqueName(mapping, sid)) +
+                  " children=" +
+                  da.getNumberOfChildObjects(mapping, sid),
+              );
+            }
+          }
+        } catch (error) {
+          console.log("[plugin-page] DA error: " + String(error));
+        }
+      };
+
       // TEMPORARY diagnostics (plugin-page): learn what the viewer callbacks provide.
-      insertEffectsViewer.mOnTitleChange = (_context, _mapping, title) => {
+      insertEffectsViewer.mOnTitleChange = (context, mapping, title) => {
         console.log("[plugin-page] viewer title: " + JSON.stringify(title));
+        if (encoderPage.isActive.get(context)) {
+          logSlotTree(mapping);
+        }
       };
       insertEffectsViewer.mOnChangePluginIdentity = (
-        _context,
-        _mapping,
+        context,
+        mapping,
         pluginName,
         pluginVendor,
         pluginVersion,
         formatVersion,
       ) => {
+        currentPluginName = pluginName || "";
         console.log(
           "[plugin-page] plugin identity: " +
             JSON.stringify(pluginName) +
@@ -369,6 +430,10 @@ export const focusedInsertEffect = (
             " format=" +
             JSON.stringify(formatVersion),
         );
+        if (encoderPage.isActive.get(context)) {
+          setPageName(context);
+        }
+        logSlotTree(mapping);
       };
 
       // Plug-In button: switch to the next insert slot (plugin) of the selected track.
@@ -403,16 +468,34 @@ export const focusedInsertEffect = (
       const setChannelButtonLeds = (context: MR_ActiveDevice, value: number) => {
         for (const device of mainDevices) {
           const channelButtons = device.controlSectionElements.buttons.navigation.channel;
+          const leftNote = channelButtons.left.getNote();
+          const rightNote = channelButtons.right.getNote();
+          console.log(
+            "[plugin-page] channel LEDs value=" +
+              value +
+              " leftNote=" +
+              leftNote +
+              " rightNote=" +
+              rightNote,
+          );
           channelButtons.left.setLedValue(context, value);
           channelButtons.right.setLedValue(context, value);
+          // Raw duplicate as a diagnostic.
+          if (typeof leftNote === "number") {
+            device.ports.output.sendNoteOn(context, leftNote, value);
+          }
+          if (typeof rightNote === "number") {
+            device.ports.output.sendNoteOn(context, rightNote, value);
+          }
         }
       };
 
       const originalOnActivated = encoderPage.onActivated.bind(encoderPage);
       encoderPage.onActivated = (context: MR_ActiveDevice) => {
-        console.log("[plugin-page] onActivated -> channel LEDs on (devices=" + mainDevices.length + ")");
+        console.log("[plugin-page] onActivated (devices=" + mainDevices.length + ")");
         originalOnActivated(context);
         setChannelButtonLeds(context, 1);
+        setPageName(context);
       };
 
       const originalOnDeactivated = encoderPage.onDeactivated.bind(encoderPage);
