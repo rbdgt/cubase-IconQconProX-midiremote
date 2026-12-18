@@ -21,6 +21,8 @@ class LedButtonDecorator {
    */
   private shadowValue = this.surface.makeCustomValueVariable("LedButtonProxy");
   private ledValue = new ContextVariable(0);
+  /** Logical LED state as last set by `setLedValue` or echoed from the surface value change. */
+  private logicalOn = new ContextVariable(0);
 
   private ports?: MidiPortPair;
   private channelNumber?: number;
@@ -46,6 +48,7 @@ class LedButtonDecorator {
 
   setLedValue = (context: MR_ActiveDevice, value: number) => {
     this.ledValue.set(context, value);
+    this.logicalOn.set(context, value ? 1 : 0);
     this.sendNoteOn(context, value);
   };
 
@@ -58,6 +61,7 @@ class LedButtonDecorator {
       .setInputPort(ports.input)
       .bindToNote(channelNumber, note);
     this.onSurfaceValueChange.addCallback((context, newValue) => {
+      this.logicalOn.set(context, newValue ? 1 : 0);
       this.sendNoteOn(context, newValue || this.ledValue.get(context));
     });
 
@@ -90,6 +94,41 @@ class LedButtonDecorator {
   isBoundToNote = () => {
     return Boolean(this.ports);
   };
+
+  private blinkWhenOn = false;
+
+  /**
+   * Makes the button LED blink while it is logically on (when the LED would otherwise be solid).
+   * While the button is logically off, the LED just stays off. The blinking is driven by the ticker
+   * in `/midi/ledBlink` (see `docs/led-blink-findings.md`).
+   */
+  setBlinkWhenOn = (enabled: boolean) => {
+    this.blinkWhenOn = enabled;
+    const index = blinkButtons.indexOf(this);
+    if (enabled && index < 0) {
+      blinkButtons.push(this);
+    } else if (!enabled && index >= 0) {
+      blinkButtons.splice(index, 1);
+    }
+  };
+
+  /**
+   * Called by the blink ticker for every blink-enabled button. Only acts while the button is
+   * logically on; the off state is handled by the normal LED paths.
+   */
+  applyBlinkPhase = (context: MR_ActiveDevice, phaseOn: boolean) => {
+    if (!this.blinkWhenOn || !this.logicalOn.get(context)) {
+      return;
+    }
+    this.sendNoteOn(context, phaseOn ? 1 : 0);
+  };
+}
+
+/** Buttons registered for LED blinking (read by the blink ticker). */
+const blinkButtons: LedButtonDecorator[] = [];
+
+export function getBlinkButtons() {
+  return blinkButtons;
 }
 
 /**

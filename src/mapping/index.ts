@@ -2,6 +2,7 @@ import { bindControlSection, bindMouseValueControl } from "./control";
 import { bindEncoders } from "./encoders";
 import { Device, MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
+import { startLedBlinkTicker } from "/midi/ledBlink";
 import { SegmentDisplayManager } from "/midi/managers/SegmentDisplayManager";
 import { GlobalState } from "/state";
 import { ContextVariable, LifecycleCallbacks } from "/util";
@@ -14,6 +15,8 @@ export function makeHostMapping(
   lifecycleCallbacks: LifecycleCallbacks,
   options: McuSurfaceOptions,
 ) {
+  startLedBlinkTicker(page);
+
   // Mixer channels
   const mixerBankZone = page.mHostAccess.mMixConsole.makeMixerBankZone();
   for (const [configName, methodNamePart] of Object.entries(<const>{

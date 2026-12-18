@@ -163,7 +163,10 @@ export function bindControlSection(
 
   page.makeValueBinding(buttons.transport.stop.mSurfaceValue, mTrans.mValue.mStop).setTypeToggle(); 
   page.makeValueBinding(buttons.transport.play.mSurfaceValue, mTrans.mValue.mStart).setTypeToggle(); 
-  page.makeValueBinding(buttons.transport.record.mSurfaceValue, mTrans.mValue.mRecord).setTypeToggle(); 
+  page.makeValueBinding(buttons.transport.record.mSurfaceValue, mTrans.mValue.mRecord).setTypeToggle();
+  // The Record button LED blinks while recording is active (the LED is binary, so this is the
+  // closest a "recording" indication can get to a dimmed LED — see docs/led-blink-findings.md).
+  buttons.transport.record.setBlinkWhenOn(true); 
 
   // Banking and Channel Navigation 
   const bank = buttons.navigation.bank;

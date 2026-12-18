@@ -4,12 +4,16 @@ Investigated 2026-12-18. Question: can a button LED be lit "at half power" until
 **Answer: no — not on this hardware/API combination.** Below is everything measured, plus a recipe
 for plain blinking (useful as an "inactive / armed" indicator if needed later).
 
-Reference implementations (local-only probe branches, not merged):
+Reference implementations:
 
-- `probe/led-dim` (`80b3438`..`8c7e97f`) — note-on velocity ladder probe (`src/engine/mcu/led-dim-probe.ts`).
-- `probe/led-blink` (`a9260fc`..`da15c33`) — blink prototypes (`src/midi/ledBlink.ts`, blink methods in
-  `src/decorators/surface-elements/LedButton.ts`, `setBlinkEnabled` hook in
-  `src/mapping/encoders/EncoderPageGroup.ts`, temp `page` param in `bindDevicesToMidi`).
+- **`main`** — production blinking: `LedButton.setBlinkWhenOn(true)` + `src/midi/ledBlink.ts`
+  (`startLedBlinkTicker(page)` called from `makeHostMapping`), first used for the transport **Record**
+  button (blinks while recording is active; `src/mapping/control.ts`).
+- `probe/led-dim` (`80b3438`..`8c7e97f`, local only) — note-on velocity ladder probe
+  (`src/engine/mcu/led-dim-probe.ts`).
+- `probe/led-blink` (`a9260fc`..`da15c33`, local only) — blink prototypes (blink-when-off variant for
+  the encoder-assign row: `applyBlinkPhase` / `setBlinkEnabled` / `setBlinkEnabled` hook in
+  `EncoderPageGroup`, temp `page` param in `bindDevicesToMidi`).
 
 ## 1. Hardware: note-on velocity is binary
 

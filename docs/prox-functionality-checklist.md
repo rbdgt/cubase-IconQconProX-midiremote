@@ -102,6 +102,8 @@ assignments leave it blank.
 
 - [ ] Rewind / Forward (Shift => Return to Zero / Go to End).
 - [ ] Stop / Play / Record (toggle states).
+- [ ] Record LED blinks while recording is active (`LedButton.setBlinkWhenOn` + `page.mOnIdle` blink
+  ticker, ~4.6 Hz uniform; see `docs/led-blink-findings.md`).
 - [ ] Cycle toggle; Punch (Auto Punch In) `[API]` LED.
 - [ ] Markers: previous / insert / next.
 - [ ] Locators: left / right (Shift => set left / set right locator).
