@@ -6,6 +6,7 @@ import {
   EncoderPageConfig,
 } from "./EncoderPage";
 import { EncoderDisplayMode, LedPushEncoder } from "/decorators/surface-elements/LedPushEncoder";
+import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { createElements } from "/util";
 
 const sendSlotsCount = mDefaults.getNumberOfSendSlots();
@@ -292,21 +293,45 @@ export const stripEffectLimiter = (hostAccess: MR_HostAccess) =>
 
 export const focusedInsertEffect = (
   hostAccess: MR_HostAccess,
-  enhanceMapping?: (
-    insertEffectViewer: MR_HostInsertEffectViewer,
-    encoderPage: EncoderPage,
-    mappingDependencies: EncoderMappingDependencies,
-  ) => void,
+  options?: McuSurfaceOptions,
 ): EncoderPageConfig => {
   const insertEffectsViewer = hostAccess.mTrackSelection.mMixerChannel.mInsertAndStripEffects
     .makeInsertEffectViewer("Inserts")
-    .followPluginWindowInFocus();
+    .excludeEmptySlots();
   const parameterBankZone = insertEffectsViewer.mParameterBankZone;
+
+  const deviceKinds = options?.devices ?? ["extender", "main"];
+  const isExtenderChannel = (channelIndex: number) =>
+    deviceKinds[Math.floor(channelIndex / 8)] === "extender";
+
+  // On the extender (XS) unit, the first three encoders control the current plugin's On / Bypass /
+  // Edit values; the main unit (X) shows the plugin's parameters (8 per bank).
+  const extenderAssignments: EncoderAssignmentConfig[] = [
+    {
+      encoderParameter: insertEffectsViewer.mOn,
+      displayMode: EncoderDisplayMode.Wrap,
+      pushToggleParameter: insertEffectsViewer.mOn,
+    },
+    {
+      encoderParameter: insertEffectsViewer.mBypass,
+      displayMode: EncoderDisplayMode.Wrap,
+      pushToggleParameter: insertEffectsViewer.mBypass,
+    },
+    {
+      encoderParameter: insertEffectsViewer.mEdit,
+      displayMode: EncoderDisplayMode.Wrap,
+      pushToggleParameter: insertEffectsViewer.mEdit,
+    },
+  ];
 
   return {
     name: "Plugin",
-    useDynamicPageName: true, // <-- Use the plugin's actual name as the page name (e.g., "ReaComp" instead of "Plugin")
-    assignments: () => {
+    assignments: (_channel, channelIndex) => {
+      if (isExtenderChannel(channelIndex)) {
+        return (
+          extenderAssignments[channelIndex % 8] ?? { displayMode: EncoderDisplayMode.SingleDot }
+        );
+      }
       const parameterValue = parameterBankZone.makeParameterValue();
       return {
         encoderParameter: parameterValue,
@@ -322,10 +347,38 @@ export const focusedInsertEffect = (
       const actions = parameterBankZone.mAction;
       const viewerActions = insertEffectsViewer.mAction;
 
+      // TEMPORARY diagnostics (plugin-page): learn what the viewer callbacks provide.
+      insertEffectsViewer.mOnTitleChange = (_context, _mapping, title) => {
+        console.log("[plugin-page] viewer title: " + JSON.stringify(title));
+      };
+      insertEffectsViewer.mOnChangePluginIdentity = (
+        _context,
+        _mapping,
+        pluginName,
+        pluginVendor,
+        pluginVersion,
+        formatVersion,
+      ) => {
+        console.log(
+          "[plugin-page] plugin identity: " +
+            JSON.stringify(pluginName) +
+            " vendor=" +
+            JSON.stringify(pluginVendor) +
+            " version=" +
+            JSON.stringify(pluginVersion) +
+            " format=" +
+            JSON.stringify(formatVersion),
+        );
+      };
+
       // Plug-In button: switch to the next insert slot (plugin) of the selected track.
+      // Shift + Plug-In: switch to the previous insert slot.
       for (const button of pageGroup.activatorButtons) {
         for (const subPage of [subPages.default, subPages.flip]) {
           page.makeActionBinding(button.mSurfaceValue, viewerActions.mNext).setSubPage(subPage);
+        }
+        for (const subPage of [subPages.defaultShift, subPages.flipShift]) {
+          page.makeActionBinding(button.mSurfaceValue, viewerActions.mPrev).setSubPage(subPage);
         }
       }
 
@@ -357,19 +410,17 @@ export const focusedInsertEffect = (
 
       const originalOnActivated = encoderPage.onActivated.bind(encoderPage);
       encoderPage.onActivated = (context: MR_ActiveDevice) => {
+        console.log("[plugin-page] onActivated -> channel LEDs on (devices=" + mainDevices.length + ")");
         originalOnActivated(context);
         setChannelButtonLeds(context, 1);
       };
 
       const originalOnDeactivated = encoderPage.onDeactivated.bind(encoderPage);
       encoderPage.onDeactivated = (context: MR_ActiveDevice) => {
+        console.log("[plugin-page] onDeactivated -> channel LEDs off");
         originalOnDeactivated(context);
         setChannelButtonLeds(context, 0);
       };
-
-      if (enhanceMapping) {
-        enhanceMapping(insertEffectsViewer, encoderPage, mappingDependencies);
-      }
     },
   };
 };

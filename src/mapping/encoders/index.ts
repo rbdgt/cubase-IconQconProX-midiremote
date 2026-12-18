@@ -62,7 +62,7 @@ export function bindEncoders(
     // Plug-In
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).plugin,
-      pages: [pageConfigs.focusedInsertEffect(hostAccess)],
+      pages: [pageConfigs.focusedInsertEffect(hostAccess, options)],
     },
 
     // Instrument
