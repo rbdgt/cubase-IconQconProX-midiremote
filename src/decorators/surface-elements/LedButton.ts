@@ -70,6 +70,11 @@ class LedButtonDecorator {
     // pressed.
     this.shadowValue.mMidiBinding.setInputPort(ports.input).bindToNote(channelNumber, note);
     this.shadowValue.mOnProcessValueChange = (context, newValue) => {
+      if (newValue) {
+        for (const callback of this.pressCallbacks) {
+          callback(context);
+        }
+      }
       this.sendNoteOn(
         context,
         newValue ||
@@ -115,6 +120,13 @@ class LedButtonDecorator {
 
   getNote = () => {
     return this.note;
+  };
+
+  private pressCallbacks: Array<(context: MR_ActiveDevice) => void> = [];
+
+  /** Registers a callback that is invoked whenever the button is physically pressed. */
+  addPressCallback = (callback: (context: MR_ActiveDevice) => void) => {
+    this.pressCallbacks.push(callback);
   };
 
   /**

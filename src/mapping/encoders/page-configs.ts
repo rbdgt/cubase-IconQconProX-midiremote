@@ -343,13 +343,15 @@ export const focusedInsertEffect = (
     areAssignmentsChannelRelated: false,
 
     enhanceMapping(encoderPage, pageGroup, mappingDependencies) {
-      const { page, mainDevices, globalState } = mappingDependencies;
+      const { page, mainDevices, globalState, timerUtils } = mappingDependencies;
       const subPages = encoderPage.subPages;
       const actions = parameterBankZone.mAction;
       const viewerActions = insertEffectsViewer.mAction;
 
       let currentPluginName = "";
       let currentSlotTitle = "";
+      let lastMapping: MR_ActiveMapping | undefined;
+      let pageActivatedAt = 0;
 
       const setBannerState = (context: MR_ActiveDevice) => {
         const suffix = currentSlotTitle ? " - Insert " + currentSlotTitle : "";
@@ -415,6 +417,7 @@ export const focusedInsertEffect = (
 
       // TEMPORARY diagnostics (plugin-page): learn what the viewer callbacks provide.
       insertEffectsViewer.mOnTitleChange = (context, mapping, title) => {
+        lastMapping = mapping;
         currentSlotTitle = title || "";
         console.log("[plugin-page] viewer title: " + JSON.stringify(title));
         if (encoderPage.isActive.get(context)) {
@@ -430,6 +433,7 @@ export const focusedInsertEffect = (
         pluginVersion,
         formatVersion,
       ) => {
+        lastMapping = mapping;
         currentPluginName = pluginName || "";
         console.log(
           "[plugin-page] plugin identity: " +
@@ -448,47 +452,60 @@ export const focusedInsertEffect = (
       };
 
       // Plug-In button: switch to the next insert slot (plugin) of the selected track.
-      // Shift + Plug-In: switch to the previous insert slot. Wraps around at the end via mReset.
-      const stepSlot = (context: MR_ActiveDevice, mapping: MR_ActiveMapping, dir: number) => {
-        const beforeTitle = currentSlotTitle;
-        console.log("[plugin-page] step dir=" + dir + " before=" + JSON.stringify(beforeTitle));
-        if (dir > 0) {
-          viewerActions.mNext.trigger(mapping);
-        } else {
-          viewerActions.mPrev.trigger(mapping);
-        }
-        console.log("[plugin-page] step after=" + JSON.stringify(currentSlotTitle));
-        if (dir > 0 && currentSlotTitle === beforeTitle) {
-          console.log("[plugin-page] at end -> mReset");
-          viewerActions.mReset.trigger(mapping);
-          console.log("[plugin-page] after reset=" + JSON.stringify(currentSlotTitle));
-        }
-        if (encoderPage.isActive.get(context)) {
-          setBannerState(context);
-        }
+      // Shift + Plug-In: switch to the previous insert slot. At the end of the list, wrap around to
+      // the first plugin via the viewer's mReset action (checked after a short delay so the host
+      // has applied the mNext step).
+      const scheduleWrapCheck = (
+        context: MR_ActiveDevice,
+        mapping: MR_ActiveMapping,
+        beforeTitle: string,
+      ) => {
+        timerUtils.setTimeout(
+          context,
+          "pluginSlotWrapCheck",
+          () => {
+            console.log(
+              "[plugin-page] wrap check: before=" +
+                JSON.stringify(beforeTitle) +
+                " now=" +
+                JSON.stringify(currentSlotTitle),
+            );
+            if (currentSlotTitle === beforeTitle) {
+              console.log("[plugin-page] at end -> mReset");
+              viewerActions.mReset.trigger(mapping);
+            }
+          },
+          0.15,
+        );
       };
 
       for (const button of pageGroup.activatorButtons) {
         for (const subPage of [subPages.default, subPages.flip]) {
-          page
-            .makeValueBinding(
-              button.mSurfaceValue,
-              page.mCustom.makeHostValueVariable("pluginSlotNext"),
-            )
-            .setSubPage(subPage).mOnValueChange = (context, mapping, value) => {
-            if (value) stepSlot(context, mapping, 1);
-          };
+          page.makeActionBinding(button.mSurfaceValue, viewerActions.mNext).setSubPage(subPage);
         }
         for (const subPage of [subPages.defaultShift, subPages.flipShift]) {
-          page
-            .makeValueBinding(
-              button.mSurfaceValue,
-              page.mCustom.makeHostValueVariable("pluginSlotPrev"),
-            )
-            .setSubPage(subPage).mOnValueChange = (context, mapping, value) => {
-            if (value) stepSlot(context, mapping, -1);
-          };
+          page.makeActionBinding(button.mSurfaceValue, viewerActions.mPrev).setSubPage(subPage);
         }
+
+        // Observe presses (for the wrap-around check) without touching the action bindings.
+        button.addPressCallback((context) => {
+          if (!encoderPage.isActive.get(context)) {
+            return;
+          }
+          if (performance.now() - pageActivatedAt < 100) {
+            // This press was the one that just activated the page.
+            return;
+          }
+          if (globalState.isShiftModeActive.get(context)) {
+            return;
+          }
+          console.log("[plugin-page] next pressed, before=" + JSON.stringify(currentSlotTitle));
+          if (lastMapping) {
+            scheduleWrapCheck(context, lastMapping, currentSlotTitle);
+          } else {
+            console.log("[plugin-page] no mapping captured - wrap check skipped");
+          }
+        });
       }
 
       // Map channel navigation buttons to parameter bank navigation
@@ -540,6 +557,7 @@ export const focusedInsertEffect = (
       const originalOnActivated = encoderPage.onActivated.bind(encoderPage);
       encoderPage.onActivated = (context: MR_ActiveDevice) => {
         console.log("[plugin-page] onActivated (devices=" + mainDevices.length + ")");
+        pageActivatedAt = performance.now();
         originalOnActivated(context);
         setChannelButtonLeds(context, 1);
         setBannerState(context);

@@ -5,6 +5,7 @@ import { Device, MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { SegmentDisplayManager } from "/midi/managers/SegmentDisplayManager";
 import { GlobalState } from "/state";
+import { TimerUtils } from "/util";
 
 /**
  * The configuration object for an encoder mapping. An encoder mapping maps a number of encoder
@@ -30,6 +31,7 @@ export class EncoderMapper {
     segmentDisplayManager: SegmentDisplayManager,
     globalState: GlobalState,
     options: McuSurfaceOptions,
+    timerUtils: TimerUtils,
   ) {
     const mainDevices = devices.filter((device) => device instanceof MainDevice) as MainDevice[];
 
@@ -46,6 +48,7 @@ export class EncoderMapper {
       segmentDisplayManager,
       globalState,
       options,
+      timerUtils,
     };
   }
 

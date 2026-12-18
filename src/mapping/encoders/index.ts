@@ -4,6 +4,7 @@ import { Device, MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { SegmentDisplayManager } from "/midi/managers/SegmentDisplayManager";
 import { GlobalState } from "/state";
+import { TimerUtils } from "/util";
 
 export function bindEncoders(
   page: MR_FactoryMappingPage,
@@ -12,6 +13,7 @@ export function bindEncoders(
   segmentDisplayManager: SegmentDisplayManager,
   globalState: GlobalState,
   options: McuSurfaceOptions,
+  timerUtils: TimerUtils,
 ) {
   const encoderMapper = new EncoderMapper(
     page,
@@ -20,6 +22,7 @@ export function bindEncoders(
     segmentDisplayManager,
     globalState,
     options,
+    timerUtils,
   );
 
   const selectAssignButtons = (device: MainDevice) =>

@@ -7,7 +7,7 @@ import { SegmentDisplayManager } from "/midi/managers/SegmentDisplayManager";
 import { EncoderParameterNameBuilder } from "/midi/managers/lcd";
 import { ChannelTextManager } from "/midi/managers/lcd/ChannelTextManager";
 import { GlobalState } from "/state";
-import { ContextVariable } from "/util";
+import { ContextVariable, TimerUtils } from "/util";
 
 export interface EncoderAssignmentConfig {
   encoderParameter?: MR_HostValue;
@@ -96,6 +96,7 @@ export interface EncoderMappingDependencies {
   segmentDisplayManager: SegmentDisplayManager;
   globalState: GlobalState;
   options: McuSurfaceOptions;
+  timerUtils: TimerUtils;
 }
 
 export class EncoderPage {
