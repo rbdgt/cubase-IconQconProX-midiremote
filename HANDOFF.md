@@ -4,10 +4,10 @@ Single source of truth for picking this project up in a fresh context.
 
 **Status: complete. The "unified engine" migration and the S1–S7/C4 bug round are hardware-validated
 (2026-12-14, Cubase 16, main unit + QCon Pro XS extender), the definition has been cut over to the
-original device identity `iCON QCon Pro X` (build `59B70C56…DB82B`, a rename-only change on top of
-the validated `6DD0EE03…2C9B`), and `feat/unify-engine` is merged into `main`.** The Pro X runs as a
-definition on the MCU engine, built by one generic build path. The API 1.3 probe ran on hardware on
-2026-12-14 (results in `docs/api-1.3-opportunities.md`); next is implementing the first 1.3-based
+original device identity `iCON QCon Pro X`, and `feat/unify-engine` is merged into `main`.** The
+Pro X runs as a definition on the MCU engine, built by one generic build path. Since then: the
+recording-blink feature shipped and was hardware-validated (2026-12-18) and the API 1.3 probe
+results are recorded in `docs/api-1.3-opportunities.md`. Next is picking the first 1.3-based
 feature — see **NEXT STEP (immediate)**.
 
 ## TL;DR status
@@ -32,9 +32,10 @@ feature — see **NEXT STEP (immediate)**.
   `Local/icon/qcon-pro-x/icon_qcon-pro-x.js`). The old `Local/icon/qcon-pro-x-v2/` folder and the v2
   user-settings json were removed. Rename only — no binding changes (`npm run verify` 26/26 passes).
 - **Deployed:** `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` (device `iCON QCon Pro X`, build
-  `59B70C56…DB82B`) is the only icon script installed. The original pre-migration script is gone
-  (`..\_baseline\prox-pre-migration.js`, `1DBE08E6…B9CC`, is its byte-identical copy). During the
-  migration the definition was built as `iCON QCon Pro X v2` (`6DD0EE03…2C9B`, validated); after the
+  `C8171EDA…D201`, 349 804 bytes, from `main` `3649db8` — includes the recording-blink feature;
+  hardware-validated 2026-12-18) is the only icon script installed. The pre-blink clean build was
+  `59B70C56…DB82B` (cut-over: rename only). The original pre-migration script is gone
+  (`..\_baseline\prox-pre-migration.js`, `1DBE08E6…B9CC`, is its byte-identical copy). After the
   cut-over the device must be re-detected in Cubase (restart / reload scripts).
 - **API 1.3 probe (2026-12-14, Cubase 16.0.5):** ran a temporary `[prox-probe]` build (local branch
   `probe/api13`, `src/engine/mcu/probe.ts`, not merged) via `page.mOnActivate(context, mapping)` and
@@ -42,16 +43,23 @@ feature — see **NEXT STEP (immediate)**.
   parameters + process/plain conversion) and `mPluginManager` (insert `Slot` objects → `Default`
   collection, 269 plugins) all work — details in `docs/api-1.3-opportunities.md` § "Probe results".
   The clean build `59B70C56…DB82B` was re-deployed to Cubase afterwards.
+- **Recording blink (2026-12-18, `C8171EDA…D201`):** the transport Record button and the
+  per-channel record-enable LEDs blink (~4.6 Hz, uniform) **only while recording is actually
+  happening** (`mStart && mRecord`), solid/off otherwise. `LedButton.setBlinkWhenOn` +
+  `src/midi/ledBlink.ts` (`page.mOnIdle` toggle at ~9.1 Hz, `timerUtils` re-assert at ~11 Hz,
+  duplicate sends, rotated send order — the XS occasionally ignored a single LED message for its
+  strip-8 record LED). Hardware-validated by the user ("The current script runs very well");
+  findings: `docs/led-blink-findings.md`.
 - **Hardware-validated 2026-12-09 (Cubase 16):** v2 == original in behaviour. Sign-off in
   `docs/prox-functionality-checklist.md` §16 and `docs/prox-bug-log.md`.
 
 ## Branch map
 
-- **`main`** — current state: migration + bug fixes + verify harness + CI + cut-over merge
-  (`feat/unify-engine` merged into `main` on 2026-12-14).
-- `feat/unify-engine` — the migration branch, merged into `main`; kept for now (can be deleted).
-- `fix/restore-device-configs`, `feat/surface-factory`, `NEXT` — earlier phases, all ancestors of
-  `main` now.
+- **`main`** — current state: migration + bug fixes + verify harness + CI + cut-over merge +
+  recording-blink feature.
+- Merged branches (`feat/unify-engine`, `feat/surface-factory`, `fix/restore-device-configs`, `NEXT`,
+  `feat/led-blink-record`, `feat/blink-transport-gate`, `probe/blink-sync`) were deleted locally and
+  on origin on 2026-12-18 — all their commits are in `main`.
 - `probe/api13` — temporary API 1.3 probe (local only, not pushed, not merged): commits `d1231d8`,
   `206ae2f`; adds `src/engine/mcu/probe.ts` + a temporary `enhanceMapping` hook in the Pro X
   definition. Keep for reference if more runtime probing is needed.
@@ -185,17 +193,11 @@ feature — see **NEXT STEP (immediate)**.
 ## NEXT STEP (immediate)
 
 The API 1.3 probe is done — results are in `docs/api-1.3-opportunities.md` § "Probe results". The
-user was asked which feature to implement first and paused for the night; continue here.
+recording-blink feature is shipped (see TL;DR) and the LED dimming/blinking investigation is closed
+(binary hardware LEDs; idle clocks too slow for a POV dim — `docs/led-blink-findings.md`).
 
-LED dimming was investigated in between (2026-12-18): the Pro X button LEDs are **binary** —
-note-on velocity does not dim them (see Gotchas) — and software blinking cannot fake a dim either:
-Cubase 16's only clocks are the idle callbacks (~9.1 Hz `page.mOnIdle`, ~11 Hz engine idle;
-`makeRepeating()` is a no-op), far below the ~25-50 Hz a POV dim would need. A regular ~4.6 Hz
-blink does work (prototype on `probe/led-blink`). Everything measured + the blinking recipe is in
-`docs/led-blink-findings.md`; the "half power" idea is closed. No feature was chosen yet between
-the API 1.3 candidates below.
-
-Candidates (all verified feasible on Cubase 16.0.5, in the order offered):
+**No API 1.3 feature has been chosen yet — pick one** from the candidates below (all verified
+feasible on Cubase 16.0.5, in the order offered):
 
 1. **`mPluginManager` plugin browser** on the Plug-In encoder page — browse the `Default` collection
    (269 entries) of the focused insert slot (`Slot` objects under the `Inserts` child object of the
@@ -211,7 +213,7 @@ Candidates (all verified feasible on Cubase 16.0.5, in the order offered):
 4. **All three in order** (canPerform → numeric readouts → plugin browser).
 
 Start on a new branch off `main` (e.g. `feat/api13-…`). `probe/api13` stays local for reference. The
-Cubase folder currently holds the clean build `59B70C56…DB82B` (device `iCON QCon Pro X`).
+Cubase folder currently holds the blink-feature build `C8171EDA…D201` (device `iCON QCon Pro X`).
 
 ## REMAINING WORK
 
@@ -224,8 +226,10 @@ name `iCON QCon Pro X`) is done and `feat/unify-engine` is merged into `main`.
    `Default` collection with 269 entries) all work. Next: implement the chosen feature (candidates:
    `canPerform` gating, DirectAccess numeric readouts, plugin browser on the Plug-In page).
    The temporary probe lives on local branch `probe/api13` (not merged; `main` is clean).
-2. **Optional cleanup:** delete the merged branches (`feat/unify-engine`, `feat/surface-factory`,
-   `fix/restore-device-configs`, `NEXT`) locally and on origin.
+2. **Housekeeping done (2026-12-18):** merged branches deleted locally and on origin; docs synced.
+   Remaining optional cleanup: the hidden `buttons.number` visibility-preset bindings in
+   `src/mapping/control.ts` (invisible default buttons) — candidates for `canPerform` gating /
+   removal.
 
 ## Gotchas / notes
 
