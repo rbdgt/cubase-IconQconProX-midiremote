@@ -170,10 +170,19 @@ export function bindControlSection(
   // a dimmed LED — see docs/led-blink-findings.md).
   buttons.transport.record.setBlinkWhenOn(true);
 
-  // The blink gate: registered LEDs only blink while the transport is actually running (mStart =
-  // "Indicates if transport has been started").
+  // The blink gate: registered LEDs only blink while recording is actually happening, i.e. the
+  // transport is running (mStart = "Indicates if transport has been started") AND record is
+  // engaged (mRecord). During plain playback or while stopped they show their normal solid state.
+  let isTransportRunning = false;
+  let isRecordEngaged = false;
+  const updateBlinkGate = () => setLedBlinkGate(isTransportRunning && isRecordEngaged);
   mTrans.mValue.mStart.mOnProcessValueChange = (_context, _mapping, value) => {
-    setLedBlinkGate(Boolean(value));
+    isTransportRunning = Boolean(value);
+    updateBlinkGate();
+  };
+  mTrans.mValue.mRecord.mOnProcessValueChange = (_context, _mapping, value) => {
+    isRecordEngaged = Boolean(value);
+    updateBlinkGate();
   };
 
   // Banking and Channel Navigation 

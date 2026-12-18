@@ -50,7 +50,7 @@ class LedButtonDecorator {
     this.ledValue.set(context, value);
     this.logicalOn.set(context, value ? 1 : 0);
     if (this.blinkWhenOn) {
-      console.log(`[led-blink] note ${this.note} setLedValue(${value})`);
+      console.log(`[led-blink] ${this.describe()} setLedValue(${value})`);
     }
     this.sendNoteOn(context, value);
   };
@@ -66,7 +66,7 @@ class LedButtonDecorator {
     this.onSurfaceValueChange.addCallback((context, newValue) => {
       this.logicalOn.set(context, newValue ? 1 : 0);
       if (this.blinkWhenOn) {
-        console.log(`[led-blink] note ${this.note} surface value change -> ${newValue}`);
+        console.log(`[led-blink] ${this.describe()} surface value change -> ${newValue}`);
       }
       this.sendNoteOn(context, newValue || this.ledValue.get(context));
     });
@@ -77,7 +77,7 @@ class LedButtonDecorator {
     this.shadowValue.mMidiBinding.setInputPort(ports.input).bindToNote(channelNumber, note);
     this.shadowValue.mOnProcessValueChange = (context, newValue) => {
       if (this.blinkWhenOn) {
-        console.log(`[led-blink] note ${this.note} shadow value change -> ${newValue}`);
+        console.log(`[led-blink] ${this.describe()} shadow value change -> ${newValue}`);
       }
       this.sendNoteOn(
         context,
@@ -92,7 +92,7 @@ class LedButtonDecorator {
       this.button.mSurfaceValue.mOnTitleChange = (context, title) => {
         if (title === "") {
           if (this.blinkWhenOn) {
-            console.log(`[led-blink] note ${this.note} title cleared -> LED off`);
+            console.log(`[led-blink] ${this.describe()} title cleared -> LED off`);
           }
           this.logicalOn.set(context, 0);
           this.sendNoteOn(context, 0);
@@ -120,7 +120,7 @@ class LedButtonDecorator {
     const index = blinkButtons.indexOf(this);
     if (enabled && index < 0) {
       blinkButtons.push(this);
-      console.log(`[led-blink] registered note ${this.note} (total ${blinkButtons.length})`);
+      console.log(`[led-blink] registered ${this.describe()} (total ${blinkButtons.length})`);
     } else if (!enabled && index >= 0) {
       blinkButtons.splice(index, 1);
     }
@@ -130,6 +130,15 @@ class LedButtonDecorator {
     return this.note;
   };
 
+  private describe = () => {
+    const unit = this.ports && this.ports.isExtender ? "XS" : "main";
+    return `note ${this.note} (${unit})`;
+  };
+
+  private isExtenderNote7 = () => {
+    return this.note === 7 && Boolean(this.ports && this.ports.isExtender);
+  };
+
   /**
    * Called by the blink ticker for every blink-enabled button. Only acts while the button is
    * logically on; the off state is handled by the normal LED paths.
@@ -137,6 +146,9 @@ class LedButtonDecorator {
   applyBlinkPhase = (context: MR_ActiveDevice, phaseOn: boolean) => {
     if (!this.blinkWhenOn || !this.logicalOn.get(context)) {
       return;
+    }
+    if (this.isExtenderNote7()) {
+      console.log(`[led-blink] XS note 7 phase -> ${phaseOn ? 1 : 0}`);
     }
     this.sendNoteOn(context, phaseOn ? 1 : 0);
   };
@@ -150,7 +162,7 @@ class LedButtonDecorator {
       return;
     }
     const on = this.logicalOn.get(context) ? 1 : 0;
-    console.log(`[led-blink] note ${this.note} solid -> ${on}`);
+    console.log(`[led-blink] ${this.describe()} solid -> ${on}`);
     this.sendNoteOn(context, on);
   };
 }
