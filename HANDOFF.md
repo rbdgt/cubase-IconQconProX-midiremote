@@ -55,6 +55,9 @@ feature — see **NEXT STEP (immediate)**.
 - `probe/api13` — temporary API 1.3 probe (local only, not pushed, not merged): commits `d1231d8`,
   `206ae2f`; adds `src/engine/mcu/probe.ts` + a temporary `enhanceMapping` hook in the Pro X
   definition. Keep for reference if more runtime probing is needed.
+- `probe/led-dim` (`80b3438`..`8c7e97f`) and `probe/led-blink` (`a9260fc`..`da15c33`) — local-only
+  LED velocity/blink probe prototypes (not merged). Findings + blink recipe:
+  `docs/led-blink-findings.md`.
 - Key files (all on `main`):
   - `docs/prox-functionality-checklist.md` — acceptance spec + recorded sign-off.
   - `docs/prox-bug-log.md` — bug/limitation/suspect log (S1–S7/C1–C5, hardware validation table).
@@ -185,9 +188,12 @@ The API 1.3 probe is done — results are in `docs/api-1.3-opportunities.md` § 
 user was asked which feature to implement first and paused for the night; continue here.
 
 LED dimming was investigated in between (2026-12-18): the Pro X button LEDs are **binary** —
-note-on velocity does not dim them (see Gotchas), so "half power until toggled" is not possible via
-MIDI and would need software blinking if ever wanted. No feature was chosen yet between the API 1.3
-candidates below.
+note-on velocity does not dim them (see Gotchas) — and software blinking cannot fake a dim either:
+Cubase 16's only clocks are the idle callbacks (~9.1 Hz `page.mOnIdle`, ~11 Hz engine idle;
+`makeRepeating()` is a no-op), far below the ~25-50 Hz a POV dim would need. A regular ~4.6 Hz
+blink does work (prototype on `probe/led-blink`). Everything measured + the blinking recipe is in
+`docs/led-blink-findings.md`; the "half power" idea is closed. No feature was chosen yet between
+the API 1.3 candidates below.
 
 Candidates (all verified feasible on Cubase 16.0.5, in the order offered):
 
@@ -252,9 +258,11 @@ name `iCON QCon Pro X`) is done and `feat/unify-engine` is merged into `main`.
   `59B70C56…DB82B` only renames the device to `iCON QCon Pro X` (no binding changes).
 - **LED brightness is binary on the Pro X (probed 2026-12-18):** note-on velocity does not dim the
   LEDs — velocities 127, 96, 72, 64, 48, 32, 16 and 1 on notes 40-47 (encoder-assign row) all lit at
-  full brightness. So no "half power" LED state via MIDI; the only option would be software blinking
-  (timer toggling). Probe details: local branch `probe/led-dim` (commits `80b3438`..`8c7e97f`,
-  `src/engine/mcu/led-dim-probe.ts`, not merged); it also showed that `devices[0]` is the **extender**
+  full brightness. So no "half power" LED state via MIDI. Software blinking was also prototyped
+  (`probe/led-blink`, `a9260fc`..`da15c33`): it works as a steady ~4.6 Hz blink via `page.mOnIdle`
+  (~9.1 Hz; engine idle ~11 Hz; `makeRepeating()` fires once and never repeats on Cubase 16), but
+  the clocks are too slow/jittery for a dim illusion. All measurements + the blink recipe:
+  `docs/led-blink-findings.md`. The velocity probe also showed that `devices[0]` is the **extender**
   (`options.devices = ["extender", "main"]`) — pick the main via `ports.isExtender`.
 - **Cubase's Duktape is ES5:** `Array.prototype.find` (and other ES6 methods) do not exist at runtime
   (`TypeError: undefined not callable (property 'find' of [object Array])`) — use loops / `filter`.

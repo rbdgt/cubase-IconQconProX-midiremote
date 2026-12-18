@@ -174,7 +174,9 @@ assignments leave it blank.
 - [ ] Button LEDs are binary (hardware): note-on velocity is only on/off — any velocity >= 1 lights
   the LED at full brightness. Probed 2026-12-18 on notes 40-47 with velocities 127, 96, 72, 64, 48,
   32, 16, 1 (all fully lit, same as 127). No dimmed/"half power" LED state is possible via MIDI;
-  only software blinking (timer on/off toggling) could simulate it.
+  software blinking was prototyped too — it works as a plain blink (steady ~4.6 Hz via
+  `page.mOnIdle`), but Cubase's idle clocks are too slow for a dim illusion. Full write-up +
+  blinking recipe: `docs/led-blink-findings.md`.
 
 ## 16. Sign-off procedure (hardware)
 

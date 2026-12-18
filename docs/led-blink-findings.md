@@ -1,0 +1,83 @@
+# LED dimming / blinking findings (Pro X, Cubase 16)
+
+Investigated 2026-12-18. Question: can a button LED be lit "at half power" until pressed/toggled?
+**Answer: no — not on this hardware/API combination.** Below is everything measured, plus a recipe
+for plain blinking (useful as an "inactive / armed" indicator if needed later).
+
+Reference implementations (local-only probe branches, not merged):
+
+- `probe/led-dim` (`80b3438`..`8c7e97f`) — note-on velocity ladder probe (`src/engine/mcu/led-dim-probe.ts`).
+- `probe/led-blink` (`a9260fc`..`da15c33`) — blink prototypes (`src/midi/ledBlink.ts`, blink methods in
+  `src/decorators/surface-elements/LedButton.ts`, `setBlinkEnabled` hook in
+  `src/mapping/encoders/EncoderPageGroup.ts`, temp `page` param in `bindDevicesToMidi`).
+
+## 1. Hardware: note-on velocity is binary
+
+Sent raw note-ons with velocities **127, 96, 72, 64, 48, 32, 16, 1** to notes 40-47 (encoder-assign
+buttons: Track, Send, Pan, Plug-In, EQ, Instrument, Bank L, Bank R) on the main unit's output.
+**All eight lit at full brightness** — velocity is only on/off (any value >= 1 = on). No PWM dimming
+via MIDI.
+
+Side find: `options.devices` is `["extender", "main"]`, so `devices[0]` is the **extender** — pick
+the main unit via `!device.ports.isExtender` when you need `ports.output` of the Pro X itself.
+Also: Cubase's Duktape is ES5 — no `Array.prototype.find` (use loops / `filter`).
+
+## 2. Clock sources available to a script (Cubase 16, measured)
+
+A software "dim" needs LED toggling at >= ~25-50 Hz (persistence of vision). What the API gives:
+
+| Source | Behaviour |
+|---|---|
+| `page.mOnIdle = (context, mapping) => …` | **~9.1 Hz**, very steady (~109 ms): `#50` at 5542 ms, `#100` at 11006 ms, `#150` at 16472 ms, `#200` at 22003 ms. Not used by the engine — free to use. |
+| `driver.mOnIdle` | The engine assigns it in `makeTimerUtils`. Re-assigning/wrapping it from a definition does **not** work: the host keeps calling the original function (a wrapper never got called). Piggyback through `timerUtils.setTimeout(context, id, cb, 0.001)`, which fires once per idle tick (~11 Hz). |
+| `makeRepeating(delaySeconds, rateHz)` on an action binding | **Dead on Cubase 16**: fires once (`mOnActivate` tick #1) and never repeats — tested `(1, 1)` (the exact legacy-timer parameters), `(1, 25)` and `(0.01, 25)`. The legacy timer hack in `src/util/timer.ts` therefore cannot be relied on. |
+| `performance.now()` | Milliseconds, monotonic — fine for time math. |
+| `timerUtils` + `driver.mOnIdle` | ~11 Hz in practice (1 ms timeout fires on every idle tick). |
+
+Combined `page.mOnIdle` + engine idle tick ≈ 20 callbacks/s, but they are two independent,
+unsynchronised clocks whose gaps clump (10-100 ms apart) — not a usable uniform clock.
+
+## 3. What was tried for "dim" (encoder-assign row: inactive pages blink, active page solid)
+
+1. `timerUtils.setTimeout(0.03)` + 3-tick pattern (1/3 duty) → ~500 ms blink cycle (idle cadence
+   is the ceiling). Commit `a9260fc`.
+2. `makeRepeating(0.01, 25)` action-binding clock → no ticks at all. Commit `363ac44`.
+3. Diagnostic build measuring both idle callbacks + 3 `makeRepeating` variants → table above. Commit
+   `dfc8e1c`.
+4. Both clocks toggling a shared phase → 20 flips/s but erratic ("looks broken": 10 ms pulses next to
+   150 ms gaps; when callbacks stall the LED freezes, e.g. fully bright). Commit `b890ac1`.
+5. Wall-clock-quantised 50 ms frames, pattern ON/OFF/OFF, sampled by both clocks → only 4-6 LED
+   changes/s; samples randomly miss the 50 ms "on" frame → "Morse" jitter. Commit `44cdb58`.
+6. Final regular variant: `page.mOnIdle` only, toggle every tick → uniform 50/50 duty, **~4.6 Hz**
+   steady blink. Commit `da15c33`. Verdict: reads as "blinking", not "dimming" → **abandoned for the
+   half-power goal**; kept as a possible "inactive/armed" cue.
+
+Conclusion: hardware will not dim, and the API's idle callbacks (~9-11 Hz, jittery when combined)
+are an order of magnitude too slow for a POV dim. Blinking is the only software option, and the
+fastest *regular* blink is ~4.6 Hz.
+
+## 4. Recipe: blinking a button LED (if needed later)
+
+What the prototype in `probe/led-blink` did:
+
+- `LedButton` (`src/decorators/surface-elements/LedButton.ts`): the single output is
+  `sendNoteOn(context, velocity)` → `MidiOutputPort.sendNoteOn` → `[0x90 + channel, note, Boolean(velocity) * 0x7f]`.
+  Added `setBlinkEnabled(enabled)` (module-level registry list), `isLedLogicallyOn(context)`
+  (`ledValue.get(context)`), and `applyBlinkPhase(context, phaseOn)` which **only acts while the
+  button is logically off** (`ledValue === 0`) — a logically-on button (host/engine state or press
+  echo) is left to the normal solid-127 path.
+- Clock: `page.mOnIdle = (context) => { phaseOn = !phaseOn; for each blink button
+  applyBlinkPhase(context, phaseOn); }` → steady 9.1 Hz tick → 4.6 Hz blink, 50/50 duty. For slower /
+  dimmer-looking: keep a tick counter and use e.g. 3-tick pattern ON/OFF/OFF (3 Hz, 33 % duty).
+- `EncoderPageGroup`: call `activatorButton.setBlinkEnabled(true)` on `this.activatorButtons` (the 6
+  encoder-assign buttons; active page gets `setLedValue(1)` and stays solid, others get `0` and
+  blink).
+- Gotchas:
+  - Don't toggle phase from two clocks (see 3.4).
+  - The LEDs freeze at the last phase while Cubase's idle callbacks stall (UI busy).
+  - `LedButton.onSurfaceValueChange` / `shadowValue` echo the pressed state (solid) as usual.
+  - Button LED notes on the main unit (`bindControlSectionElements`, `40 + index`): 40 Track,
+    41 Send, 42 Pan, 43 Plug-In, 44 EQ, 45 Instrument, 46 Bank L, 47 Bank R, 48/49 Channel L/R,
+    54-61 F1-F8, 62-69 function layer 2. Channel strip buttons: `row * 8 + channel` (0-31).
+  - On activation the engine sends note-offs for notes 0-0x75 (`bindLifecycleEvents.resetLeds`) —
+    blinking resumes from the ticker afterwards.
