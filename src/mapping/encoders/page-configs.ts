@@ -317,13 +317,15 @@ export const focusedInsertEffect = (
     areAssignmentsChannelRelated: false,
 
     enhanceMapping(encoderPage, pageGroup, mappingDependencies) {
-      const { page, mainDevices, globalState } = mappingDependencies;
+      const { page, mainDevices } = mappingDependencies;
       const subPages = encoderPage.subPages;
       const actions = parameterBankZone.mAction;
+      const viewerActions = insertEffectsViewer.mAction;
 
+      // Plug-In button: switch to the next insert slot (plugin) of the selected track.
       for (const button of pageGroup.activatorButtons) {
         for (const subPage of [subPages.default, subPages.flip]) {
-          page.makeActionBinding(button.mSurfaceValue, actions.mNextBank).setSubPage(subPage);
+          page.makeActionBinding(button.mSurfaceValue, viewerActions.mNext).setSubPage(subPage);
         }
       }
 
@@ -341,15 +343,29 @@ export const focusedInsertEffect = (
             .makeActionBinding(channelButtons.right.mSurfaceValue, actions.mNextBank)
             .setSubPage(subPage);
         }
-
-        // Light up navigation buttons in shift mode
-        globalState.isShiftModeActive.addOnChangeCallback((context, isShiftModeActive) => {
-          if (encoderPage.isActive.get(context)) {
-            channelButtons.left.setLedValue(context, +isShiftModeActive);
-            channelButtons.right.setLedValue(context, +isShiftModeActive);
-          }
-        });
       }
+
+      // Light up the channel navigation buttons ("page" buttons) while the Plug-In page is active:
+      // on this page they page through the plugin's parameter banks.
+      const setChannelButtonLeds = (context: MR_ActiveDevice, value: number) => {
+        for (const device of mainDevices) {
+          const channelButtons = device.controlSectionElements.buttons.navigation.channel;
+          channelButtons.left.setLedValue(context, value);
+          channelButtons.right.setLedValue(context, value);
+        }
+      };
+
+      const originalOnActivated = encoderPage.onActivated.bind(encoderPage);
+      encoderPage.onActivated = (context: MR_ActiveDevice) => {
+        originalOnActivated(context);
+        setChannelButtonLeds(context, 1);
+      };
+
+      const originalOnDeactivated = encoderPage.onDeactivated.bind(encoderPage);
+      encoderPage.onDeactivated = (context: MR_ActiveDevice) => {
+        originalOnDeactivated(context);
+        setChannelButtonLeds(context, 0);
+      };
 
       if (enhanceMapping) {
         enhanceMapping(insertEffectsViewer, encoderPage, mappingDependencies);
