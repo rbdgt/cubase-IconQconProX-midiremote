@@ -401,6 +401,7 @@ export const focusedInsertEffect = (
           if (typeof insertsId === "number") {
             const slotCount = da.getNumberOfChildObjects(mapping, insertsId);
             if (verbose) console.log("[plugin-page] DA inserts has " + slotCount + " slots");
+            let firstOccupiedId = -1;
             for (let s = 0; s < slotCount; s++) {
               const sid = da.getChildObjectID(mapping, insertsId, s);
               const title = da.getObjectTitle(mapping, sid);
@@ -408,6 +409,9 @@ export const focusedInsertEffect = (
               if (children > 0) {
                 result.occupiedTitles.push(title);
                 result.lastOccupiedTitle = title;
+                if (firstOccupiedId < 0) {
+                  firstOccupiedId = sid;
+                }
               }
               if (verbose) {
                 console.log(
@@ -424,6 +428,58 @@ export const focusedInsertEffect = (
                     " children=" +
                     children,
                 );
+              }
+            }
+            // TEMP probe: dive into the first occupied slot (plugin object / parameters / pages?).
+            if (verbose && firstOccupiedId >= 0) {
+              const slotChildren = da.getNumberOfChildObjects(mapping, firstOccupiedId);
+              console.log("[plugin-page] DA first slot child count=" + slotChildren);
+              for (let c = 0; c < slotChildren; c++) {
+                const cid = da.getChildObjectID(mapping, firstOccupiedId, c);
+                let paramCount = -1;
+                try {
+                  paramCount = da.getNumberOfParameters(mapping, cid);
+                } catch (error) {
+                  paramCount = -1;
+                }
+                const grandCount = da.getNumberOfChildObjects(mapping, cid);
+                console.log(
+                  "[plugin-page] DA slot child[" +
+                    c +
+                    "] id=" +
+                    cid +
+                    " type=" +
+                    da.getObjectTypeName(mapping, cid) +
+                    " title=" +
+                    JSON.stringify(da.getObjectTitle(mapping, cid)) +
+                    " children=" +
+                    grandCount +
+                    " params=" +
+                    paramCount,
+                );
+                for (let g = 0; g < grandCount; g++) {
+                  const gid = da.getChildObjectID(mapping, cid, g);
+                  let grandParams = -1;
+                  try {
+                    grandParams = da.getNumberOfParameters(mapping, gid);
+                  } catch (error) {
+                    grandParams = -1;
+                  }
+                  console.log(
+                    "[plugin-page] DA slot grandchild[" +
+                      g +
+                      "] id=" +
+                      gid +
+                      " type=" +
+                      da.getObjectTypeName(mapping, gid) +
+                      " title=" +
+                      JSON.stringify(da.getObjectTitle(mapping, gid)) +
+                      " children=" +
+                      da.getNumberOfChildObjects(mapping, gid) +
+                      " params=" +
+                      grandParams,
+                  );
+                }
               }
             }
           }
@@ -477,13 +533,39 @@ export const focusedInsertEffect = (
         logSlotTree(mapping);
       };
 
+      // TEMP diagnostics: what do the parameter bank zone and the first plugin parameter encoder
+      // report (page name / index)?
+      parameterBankZone.mOnTitleChange = (context, mapping, title) => {
+        console.log("[plugin-page] bank zone title: " + JSON.stringify(title));
+      };
+      let firstMainEncoderIndex = -1;
+      for (let i = 0; i < mappingDependencies.channelElements.length; i++) {
+        if (!isExtenderChannel(i)) {
+          firstMainEncoderIndex = i;
+          break;
+        }
+      }
+      if (firstMainEncoderIndex >= 0) {
+        const pluginEncoder = mappingDependencies.channelElements[firstMainEncoderIndex].encoder;
+        pluginEncoder.mOnEncoderValueTitleChange.addCallback((context, title1) => {
+          if (encoderPage.isActive.get(context)) {
+            console.log(
+              "[plugin-page] plugin enc[" +
+                firstMainEncoderIndex +
+                "] title: " +
+                JSON.stringify(title1),
+            );
+          }
+        });
+      }
+
       // Plug-In button: switch to the next insert slot (plugin) of the selected track.
       // Shift + Plug-In: switch to the previous insert slot. The viewer does not wrap on its own,
       // so both ends are handled here after a short delay (the host applies mNext/mPrev
       // asynchronously):
       //  - at the end (title unchanged after "next"): mReset jumps to the first plugin.
       //  - at the start (title unchanged after "prev"): walk forward to the last occupied slot
-      //    (from the DirectAccess slot list) by triggering mNext repeatedly — first as a burst
+      //    (from the DirectAccess slot list) by triggering mNext repeatedly - first as a burst
       //    (all remaining steps at once), then one step at a time if the host coalesced them.
       let reverseWrapTarget: string | null = null;
       let reverseWrapAttempts = 0;
