@@ -5,7 +5,7 @@ import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { startLedBlinkTicker } from "/midi/ledBlink";
 import { SegmentDisplayManager } from "/midi/managers/SegmentDisplayManager";
 import { GlobalState } from "/state";
-import { ContextVariable, LifecycleCallbacks } from "/util";
+import { ContextVariable, LifecycleCallbacks, TimerUtils } from "/util";
 
 export function makeHostMapping(
   page: MR_FactoryMappingPage,
@@ -14,8 +14,9 @@ export function makeHostMapping(
   globalState: GlobalState,
   lifecycleCallbacks: LifecycleCallbacks,
   options: McuSurfaceOptions,
+  timerUtils: TimerUtils,
 ) {
-  startLedBlinkTicker(page);
+  startLedBlinkTicker(page, timerUtils);
 
   // Mixer channels
   const mixerBankZone = page.mHostAccess.mMixConsole.makeMixerBankZone();

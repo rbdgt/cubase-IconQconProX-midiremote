@@ -65,7 +65,7 @@ export function runMcuSurface(api: MidiRemoteApi, definition: McuSurfaceDefiniti
   );
 
   // Map surface elements to host functions.
-  makeHostMapping(page, devices, segmentDisplayManager, globalState, lifecycleCallbacks, options);
+  makeHostMapping(page, devices, segmentDisplayManager, globalState, lifecycleCallbacks, options, timerUtils);
 
   if (definition.enhanceMapping) {
     definition.enhanceMapping({
