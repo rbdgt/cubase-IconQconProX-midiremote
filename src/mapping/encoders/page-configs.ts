@@ -353,11 +353,24 @@ export const focusedInsertEffect = (
       let lastMapping: MR_ActiveMapping | undefined;
       let pageActivatedAt = 0;
       let currentBank = 1;
-      let currentBankCount = 1;
+      // Number of parameter banks of the current plugin; 0 = not learned yet.
+      let currentBankCount = 0;
+      // Titles of the 8 main-unit encoders (used as page content signature) and the signature of
+      // the first parameter bank, for wrap detection.
+      const mainTitles: string[] = [];
+      let firstPageSig: string | null = null;
+      let pendingBankCheck: { previousBank: number; delta: number; sigBefore: string } | null =
+        null;
+      const pageSignature = () => mainTitles.join("|");
+      const isNonEmptySignature = (signature: string) => signature.replace(/\|/g, "") !== "";
 
       const setBannerState = (context: MR_ActiveDevice) => {
         const pageSuffix =
-          currentBankCount > 1 ? " - " + currentBank + "/" + currentBankCount : "";
+          currentBankCount > 1
+            ? " - " + currentBank + "/" + currentBankCount
+            : currentBank > 1
+              ? " - " + currentBank
+              : "";
         const suffix = currentSlotTitle ? " - Insert " + currentSlotTitle + pageSuffix : "";
         globalState.activeEncoderPageBannerSuffix.set(context, suffix);
         const sanitized = (currentPluginName || "Plugin").replace(/[^\x00-\x7F]/g, "");
@@ -376,8 +389,6 @@ export const focusedInsertEffect = (
         lastOccupiedTitle: string | null;
         /** Titles (slot numbers as strings) of all occupied slots, in slot order. */
         occupiedTitles: string[];
-        /** Parameter statistics per occupied slot (from the slot's plugin object). */
-        occupiedStats: { title: string; params: number; automatable: number }[];
       }
 
       const scanInsertSlots = (
@@ -387,7 +398,6 @@ export const focusedInsertEffect = (
         const result: InsertSlotScanResult = {
           lastOccupiedTitle: null,
           occupiedTitles: [],
-          occupiedStats: [],
         };
         try {
           const da = page.mHostAccess.makeDirectAccess(
@@ -419,32 +429,6 @@ export const focusedInsertEffect = (
               if (children > 0) {
                 result.occupiedTitles.push(title);
                 result.lastOccupiedTitle = title;
-                const childId = da.getChildObjectID(mapping, sid, 0);
-                let paramCount = -1;
-                let automatableCount = -1;
-                try {
-                  paramCount = da.getNumberOfParameters(mapping, childId);
-                } catch (error) {
-                  paramCount = -1;
-                }
-                if (paramCount > 0) {
-                  automatableCount = 0;
-                  for (let p = 0; p < paramCount; p++) {
-                    try {
-                      const tag = da.getParameterTagByIndex(mapping, childId, p);
-                      if (da.isParameterAutomatable(mapping, childId, tag)) {
-                        automatableCount++;
-                      }
-                    } catch (error) {
-                      // ignore invalid parameter indexes
-                    }
-                  }
-                }
-                result.occupiedStats.push({
-                  title: title,
-                  params: paramCount,
-                  automatable: automatableCount,
-                });
               }
               if (verbose) {
                 console.log(
@@ -470,62 +454,6 @@ export const focusedInsertEffect = (
         return result;
       };
 
-      // Defers the DirectAccess slot scan to a timer tick (never runs inside host callbacks) and
-      // derives the number of parameter banks of the current plugin from it.
-      let pageScanLogs = 0;
-      const scheduleBankScan = (context: MR_ActiveDevice) => {
-        timerUtils.setTimeout(
-          context,
-          "pluginSlotBankScan",
-          (timeoutContext) => {
-            const mapping = lastMapping;
-            if (!mapping) {
-              return;
-            }
-            const verbose = pageScanLogs < 3;
-            if (verbose) {
-              pageScanLogs++;
-            }
-            const info = scanInsertSlots(mapping, verbose);
-            let stats: { title: string; params: number; automatable: number } | undefined;
-            for (const entry of info.occupiedStats) {
-              if (entry.title === currentSlotTitle) {
-                stats = entry;
-                break;
-              }
-            }
-            if (stats) {
-              const count =
-                stats.automatable > 0
-                  ? Math.max(1, Math.ceil(stats.automatable / 8))
-                  : stats.params > 0
-                    ? Math.max(1, Math.ceil(stats.params / 8))
-                    : 1;
-              currentBankCount = count;
-              if (currentBank > currentBankCount) {
-                currentBank = currentBankCount;
-              }
-              console.log(
-                "[plugin-page] slot stats: slot=" +
-                  JSON.stringify(currentSlotTitle) +
-                  " params=" +
-                  stats.params +
-                  " automatable=" +
-                  stats.automatable +
-                  " pages=" +
-                  currentBankCount +
-                  " bank=" +
-                  currentBank,
-              );
-            }
-            if (encoderPage.isActive.get(timeoutContext)) {
-              setBannerState(timeoutContext);
-            }
-          },
-          0.4,
-        );
-      };
-
       // TEMPORARY diagnostics (plugin-page): learn what the viewer callbacks provide.
       insertEffectsViewer.mOnTitleChange = (context, mapping, title) => {
         lastMapping = mapping;
@@ -535,8 +463,9 @@ export const focusedInsertEffect = (
         console.log("[plugin-page] viewer title: " + JSON.stringify(title));
         if (slotChanged) {
           currentBank = 1;
-          currentBankCount = 1;
-          scheduleBankScan(context);
+          currentBankCount = 0;
+          firstPageSig = null;
+          pendingBankCheck = null;
         }
         if (encoderPage.isActive.get(context)) {
           setBannerState(context);
@@ -565,31 +494,25 @@ export const focusedInsertEffect = (
         if (encoderPage.isActive.get(context)) {
           setBannerState(context);
         }
-        scheduleBankScan(context);
       };
 
-      // TEMP diagnostics: what do the parameter bank zone and the first plugin parameter encoder
-      // report (page name / index)?
-      parameterBankZone.mOnTitleChange = (context, mapping, title) => {
-        console.log("[plugin-page] bank zone title: " + JSON.stringify(title));
-      };
-      let firstMainEncoderIndex = -1;
-      for (let i = 0; i < mappingDependencies.channelElements.length; i++) {
-        if (!isExtenderChannel(i)) {
-          firstMainEncoderIndex = i;
-          break;
+      // Track the titles of the 8 main-unit encoders: they form the page content signature used
+      // to detect bank wrap/clamp. Pure JS in the callback (no host calls).
+      let mainChannelCount = 0;
+      for (let i = 0; i < mappingDependencies.channelElements.length && mainChannelCount < 8; i++) {
+        if (isExtenderChannel(i)) {
+          continue;
         }
-      }
-      if (firstMainEncoderIndex >= 0) {
-        const pluginEncoder = mappingDependencies.channelElements[firstMainEncoderIndex].encoder;
+        const mainIndex = mainChannelCount;
+        mainChannelCount++;
+        const pluginEncoder = mappingDependencies.channelElements[i].encoder;
         pluginEncoder.mOnEncoderValueTitleChange.addCallback((context, title1) => {
-          if (encoderPage.isActive.get(context)) {
-            console.log(
-              "[plugin-page] plugin enc[" +
-                firstMainEncoderIndex +
-                "] title: " +
-                JSON.stringify(title1),
-            );
+          mainTitles[mainIndex] = title1 || "";
+          if (currentBank === 1 && encoderPage.isActive.get(context)) {
+            const signature = pageSignature();
+            if (isNonEmptySignature(signature)) {
+              firstPageSig = signature;
+            }
           }
         });
       }
@@ -764,9 +687,59 @@ export const focusedInsertEffect = (
             .setSubPage(subPage);
         }
 
-        // Track the parameter bank page for the " - N/M" banner suffix. No host calls here; the
-        // page count comes from the deferred DirectAccess scan. The host wraps around at both
-        // ends (pressing next on the last page returns to page 1), so the tracked index wraps too.
+        // Track the parameter bank page for the " - N/M" banner suffix. No host calls here: the
+        // page count is learned from the page content signature (see checkPendingBank), the host
+        // wraps around on "next" but clamps on "prev".
+        const checkPendingBank = (context: MR_ActiveDevice) => {
+          const check = pendingBankCheck;
+          pendingBankCheck = null;
+          if (!check) {
+            return;
+          }
+          const sigAfter = pageSignature();
+          const changed = sigAfter !== check.sigBefore;
+          console.log(
+            "[plugin-page] bank check: dir=" +
+              (check.delta < 0 ? "prev" : "next") +
+              " changed=" +
+              changed +
+              " prev=" +
+              check.previousBank +
+              " now=" +
+              currentBank +
+              "/" +
+              currentBankCount +
+              " sigBefore=" +
+              JSON.stringify(check.sigBefore) +
+              " sigAfter=" +
+              JSON.stringify(sigAfter) +
+              " firstSig=" +
+              JSON.stringify(firstPageSig),
+          );
+          if (check.delta < 0) {
+            if (!changed) {
+              // The host clamps at the first page.
+              currentBank = check.previousBank;
+            }
+          } else if (!changed) {
+            // The host clamps at the last page: the previous bank was the last one.
+            currentBankCount = Math.max(1, check.previousBank);
+            currentBank = currentBankCount;
+          } else if (
+            firstPageSig !== null &&
+            sigAfter === firstPageSig &&
+            check.previousBank > 1
+          ) {
+            // The host wrapped around to the first page: the previous bank was the last one.
+            currentBankCount = check.previousBank;
+            currentBank = 1;
+          }
+          if (currentBank === 1 && isNonEmptySignature(sigAfter)) {
+            firstPageSig = sigAfter;
+          }
+          setBannerState(context);
+        };
+
         const updateBank = (context: MR_ActiveDevice, delta: number) => {
           if (!encoderPage.isActive.get(context)) {
             return;
@@ -780,11 +753,17 @@ export const focusedInsertEffect = (
             return;
           }
           const previousBank = currentBank;
-          if (delta > 0) {
-            currentBank = currentBank >= currentBankCount ? 1 : currentBank + 1;
-          } else {
-            currentBank = currentBank <= 1 ? currentBankCount : currentBank - 1;
+          const sigBefore = pageSignature();
+          if (previousBank === 1 && isNonEmptySignature(sigBefore)) {
+            firstPageSig = sigBefore;
           }
+          if (delta > 0) {
+            currentBank =
+              currentBankCount > 0 && currentBank >= currentBankCount ? 1 : currentBank + 1;
+          } else {
+            currentBank = currentBank <= 1 ? 1 : currentBank - 1;
+          }
+          pendingBankCheck = { previousBank: previousBank, delta: delta, sigBefore: sigBefore };
           console.log(
             "[plugin-page] bank " +
               (delta < 0 ? "prev" : "next") +
@@ -792,12 +771,17 @@ export const focusedInsertEffect = (
               previousBank +
               " -> " +
               currentBank +
-              "/" +
-              currentBankCount,
+              " (count=" +
+              currentBankCount +
+              ")",
           );
-          if (currentBank !== previousBank) {
-            setBannerState(context);
-          }
+          setBannerState(context);
+          timerUtils.setTimeout(
+            context,
+            "pluginSlotBankCheck",
+            (timeoutContext) => checkPendingBank(timeoutContext),
+            0.45,
+          );
         };
         channelButtons.left.addPressCallback((context) => updateBank(context, -1));
         channelButtons.right.addPressCallback((context) => updateBank(context, +1));
@@ -839,7 +823,6 @@ export const focusedInsertEffect = (
         pageActivatedAt = performance.now();
         originalOnActivated(context);
         setChannelButtonLeds(context, 1);
-        scheduleBankScan(context);
         setBannerState(context);
       };
 
