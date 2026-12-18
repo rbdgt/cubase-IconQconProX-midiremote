@@ -366,10 +366,18 @@ export const focusedInsertEffect = (
         globalState.activeEncoderPageName.set(context, sanitized);
       };
 
-      // Scans the DirectAccess insert-slot tree of the selected track and returns the title
-      // (slot number as string) of the last occupied slot, or null when unavailable.
-      const scanInsertSlots = (mapping: MR_ActiveMapping, verbose: boolean) => {
-        let lastOccupiedTitle: string | null = null;
+      // Scans the DirectAccess insert-slot tree of the selected track.
+      interface InsertSlotScanResult {
+        lastOccupiedTitle: string | null;
+        /** Titles (slot numbers as strings) of all occupied slots, in slot order. */
+        occupiedTitles: string[];
+      }
+
+      const scanInsertSlots = (
+        mapping: MR_ActiveMapping,
+        verbose: boolean,
+      ): InsertSlotScanResult => {
+        const result: InsertSlotScanResult = { lastOccupiedTitle: null, occupiedTitles: [] };
         try {
           const da = page.mHostAccess.makeDirectAccess(
             page.mHostAccess.mTrackSelection.mMixerChannel,
@@ -398,7 +406,8 @@ export const focusedInsertEffect = (
               const title = da.getObjectTitle(mapping, sid);
               const children = da.getNumberOfChildObjects(mapping, sid);
               if (children > 0) {
-                lastOccupiedTitle = title;
+                result.occupiedTitles.push(title);
+                result.lastOccupiedTitle = title;
               }
               if (verbose) {
                 console.log(
@@ -421,7 +430,7 @@ export const focusedInsertEffect = (
         } catch (error) {
           console.log("[plugin-page] DA error: " + String(error));
         }
-        return lastOccupiedTitle;
+        return result;
       };
 
       // TEMPORARY diagnostics: inspect the DirectAccess insert-slot tree (for an "Insert N" label).
@@ -474,7 +483,8 @@ export const focusedInsertEffect = (
       // asynchronously):
       //  - at the end (title unchanged after "next"): mReset jumps to the first plugin.
       //  - at the start (title unchanged after "prev"): walk forward to the last occupied slot
-      //    (from the DirectAccess slot list) by triggering mNext repeatedly.
+      //    (from the DirectAccess slot list) by triggering mNext repeatedly — first as a burst
+      //    (all remaining steps at once), then one step at a time if the host coalesced them.
       let reverseWrapTarget: string | null = null;
       let reverseWrapAttempts = 0;
 
@@ -540,14 +550,50 @@ export const focusedInsertEffect = (
               viewerActions.mReset.trigger(mapping);
               return;
             }
-            const target = scanInsertSlots(mapping, false);
+            const info = scanInsertSlots(mapping, false);
             console.log(
-              "[plugin-page] at start -> wrap prev, target=" + JSON.stringify(target),
+              "[plugin-page] at start -> wrap prev, last=" +
+                JSON.stringify(info.lastOccupiedTitle) +
+                " occupied=" +
+                JSON.stringify(info.occupiedTitles),
             );
-            if (target !== null && target !== currentSlotTitle) {
-              reverseWrapTarget = target;
+            if (info.lastOccupiedTitle !== null && info.lastOccupiedTitle !== currentSlotTitle) {
+              reverseWrapTarget = info.lastOccupiedTitle;
               reverseWrapAttempts = 0;
-              stepReverseWrap(timeoutContext);
+              // Try a burst: trigger mNext as many times as there are occupied slots between the
+              // current one and the last one, all at once. If the host coalesces the triggers,
+              // stepReverseWrap continues one step at a time.
+              const currentOrdinal = info.occupiedTitles.indexOf(currentSlotTitle);
+              const targetOrdinal = info.occupiedTitles.indexOf(info.lastOccupiedTitle);
+              const steps =
+                currentOrdinal >= 0 && targetOrdinal > currentOrdinal
+                  ? targetOrdinal - currentOrdinal
+                  : 1;
+              if (steps > 1) {
+                console.log(
+                  "[plugin-page] wrap prev: burst " +
+                    steps +
+                    " x mNext from " +
+                    JSON.stringify(currentSlotTitle),
+                );
+                for (let i = 0; i < steps; i++) {
+                  viewerActions.mNext.trigger(mapping);
+                }
+                timerUtils.setTimeout(
+                  timeoutContext,
+                  "pluginSlotReverseBurstCheck",
+                  (checkContext) => {
+                    console.log(
+                      "[plugin-page] wrap prev: after burst title=" +
+                        JSON.stringify(currentSlotTitle),
+                    );
+                    stepReverseWrap(checkContext);
+                  },
+                  0.3,
+                );
+              } else {
+                stepReverseWrap(timeoutContext);
+              }
             }
           },
           0.15,
