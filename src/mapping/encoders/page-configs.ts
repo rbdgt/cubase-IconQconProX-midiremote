@@ -443,11 +443,24 @@ export const focusedInsertEffect = (
                       samples.push(p + ":err");
                     }
                   }
+                  let automatableCount = 0;
+                  for (let p = 0; p < paramCount; p++) {
+                    try {
+                      const tag = da.getParameterTagByIndex(mapping, childId, p);
+                      if (da.isParameterAutomatable(mapping, childId, tag)) {
+                        automatableCount++;
+                      }
+                    } catch (error) {
+                      // ignore
+                    }
+                  }
                   console.log(
                     "[plugin-page] DA occupied slot " +
                       JSON.stringify(title) +
                       " params=" +
                       paramCount +
+                      " automatable=" +
+                      automatableCount +
                       " pageStarts=" +
                       JSON.stringify(samples),
                   );
@@ -568,17 +581,26 @@ export const focusedInsertEffect = (
         }
       }
       if (firstMainEncoderIndex >= 0) {
-        const pluginEncoder = mappingDependencies.channelElements[firstMainEncoderIndex].encoder;
-        pluginEncoder.mOnEncoderValueTitleChange.addCallback((context, title1) => {
-          if (encoderPage.isActive.get(context)) {
-            console.log(
-              "[plugin-page] plugin enc[" +
-                firstMainEncoderIndex +
-                "] title: " +
-                JSON.stringify(title1),
-            );
+        let mainChannelCount = 0;
+        for (
+          let i = firstMainEncoderIndex;
+          i < mappingDependencies.channelElements.length && mainChannelCount < 8;
+          i++
+        ) {
+          if (isExtenderChannel(i)) {
+            continue;
           }
-        });
+          const mainIndex = mainChannelCount;
+          mainChannelCount++;
+          const pluginEncoder = mappingDependencies.channelElements[i].encoder;
+          pluginEncoder.mOnEncoderValueTitleChange.addCallback((context, title1) => {
+            if (encoderPage.isActive.get(context)) {
+              console.log(
+                "[plugin-page] encTitle[" + mainIndex + "]: " + JSON.stringify(title1),
+              );
+            }
+          });
+        }
       }
 
       // Plug-In button: switch to the next insert slot (plugin) of the selected track.
