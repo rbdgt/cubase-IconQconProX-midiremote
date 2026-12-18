@@ -357,7 +357,7 @@ export const focusedInsertEffect = (
 
       const setBannerState = (context: MR_ActiveDevice) => {
         const pageSuffix =
-          currentBankCount > 1 ? " - Page " + currentBank + "/" + currentBankCount : "";
+          currentBankCount > 1 ? " - " + currentBank + "/" + currentBankCount : "";
         const suffix = currentSlotTitle ? " - Insert " + currentSlotTitle + pageSuffix : "";
         globalState.activeEncoderPageBannerSuffix.set(context, suffix);
         const sanitized = (currentPluginName || "Plugin").replace(/[^\x00-\x7F]/g, "");
@@ -764,8 +764,9 @@ export const focusedInsertEffect = (
             .setSubPage(subPage);
         }
 
-        // Track the parameter bank page for the " - Page N/M" banner suffix. No host calls here;
-        // the page count comes from the deferred DirectAccess scan.
+        // Track the parameter bank page for the " - N/M" banner suffix. No host calls here; the
+        // page count comes from the deferred DirectAccess scan. The host wraps around at both
+        // ends (pressing next on the last page returns to page 1), so the tracked index wraps too.
         const updateBank = (context: MR_ActiveDevice, delta: number) => {
           if (!encoderPage.isActive.get(context)) {
             return;
@@ -779,7 +780,11 @@ export const focusedInsertEffect = (
             return;
           }
           const previousBank = currentBank;
-          currentBank = Math.min(currentBankCount, Math.max(1, currentBank + delta));
+          if (delta > 0) {
+            currentBank = currentBank >= currentBankCount ? 1 : currentBank + 1;
+          } else {
+            currentBank = currentBank <= 1 ? currentBankCount : currentBank - 1;
+          }
           console.log(
             "[plugin-page] bank " +
               (delta < 0 ? "prev" : "next") +
