@@ -184,6 +184,11 @@ feature — see **NEXT STEP (immediate)**.
 The API 1.3 probe is done — results are in `docs/api-1.3-opportunities.md` § "Probe results". The
 user was asked which feature to implement first and paused for the night; continue here.
 
+LED dimming was investigated in between (2026-12-18): the Pro X button LEDs are **binary** —
+note-on velocity does not dim them (see Gotchas), so "half power until toggled" is not possible via
+MIDI and would need software blinking if ever wanted. No feature was chosen yet between the API 1.3
+candidates below.
+
 Candidates (all verified feasible on Cubase 16.0.5, in the order offered):
 
 1. **`mPluginManager` plugin browser** on the Plug-In encoder page — browse the `Default` collection
@@ -245,6 +250,14 @@ name `iCON QCon Pro X`) is done and `feat/unify-engine` is merged into `main`.
 - **Hardware results (2026-12-14, Cubase 16):** S2–S5 and C4 confirmed good; both surfaces (Pro X +
   QCon Pro XS extender) work with the bug-fix build `6DD0EE03…2C9B` (v2 name). The cut-over build
   `59B70C56…DB82B` only renames the device to `iCON QCon Pro X` (no binding changes).
+- **LED brightness is binary on the Pro X (probed 2026-12-18):** note-on velocity does not dim the
+  LEDs — velocities 127, 96, 72, 64, 48, 32, 16 and 1 on notes 40-47 (encoder-assign row) all lit at
+  full brightness. So no "half power" LED state via MIDI; the only option would be software blinking
+  (timer toggling). Probe details: local branch `probe/led-dim` (commits `80b3438`..`8c7e97f`,
+  `src/engine/mcu/led-dim-probe.ts`, not merged); it also showed that `devices[0]` is the **extender**
+  (`options.devices = ["extender", "main"]`) — pick the main via `ports.isExtender`.
+- **Cubase's Duktape is ES5:** `Array.prototype.find` (and other ES6 methods) do not exist at runtime
+  (`TypeError: undefined not callable (property 'find' of [object Array])`) — use loops / `filter`.
 - **API 1.3 probing quirks (learned 2026-12-14):** never *read* a host callback slot (`page.mOnActivate`)
   back — Cubase throws `Error: DukValue is uninitialized (line 112)` and aborts the script load; only
   assign it. `console.log` output shows in the Script Console's *Log Messages* tab (not *Error

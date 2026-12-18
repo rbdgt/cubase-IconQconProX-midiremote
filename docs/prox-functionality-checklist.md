@@ -171,6 +171,10 @@ assignments leave it blank.
 - [ ] Mouse value mode: encoder LED ring not single-dot.
 - [ ] "Track" assignment lacks input/output bus pages; "Send" lacks bus page; Pan lacks vertical pan.
 - [ ] Master volume LEDs mono only (hardware).
+- [ ] Button LEDs are binary (hardware): note-on velocity is only on/off — any velocity >= 1 lights
+  the LED at full brightness. Probed 2026-12-18 on notes 40-47 with velocities 127, 96, 72, 64, 48,
+  32, 16, 1 (all fully lit, same as 127). No dimmed/"half power" LED state is possible via MIDI;
+  only software blinking (timer on/off toggling) could simulate it.
 
 ## 16. Sign-off procedure (hardware)
 
