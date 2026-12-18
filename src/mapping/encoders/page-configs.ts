@@ -366,10 +366,23 @@ export const focusedInsertEffect = (
         globalState.activeEncoderPageName.set(context, sanitized);
       };
 
-      // Scans the DirectAccess insert-slot tree of the selected track and returns the title
-      // (slot number as string) of the last occupied slot, or null when unavailable.
-      const scanInsertSlots = (mapping: MR_ActiveMapping, verbose: boolean) => {
-        let lastOccupiedTitle: string | null = null;
+      // Scans the DirectAccess insert-slot tree of the selected track.
+      interface InsertSlotScanResult {
+        lastOccupiedTitle: string | null;
+        /** 0-based index of the last occupied slot within the Inserts children. */
+        lastOccupiedSlotIndex: number;
+        /** 0-based order of the last occupied slot among the occupied slots only. */
+        lastOccupiedOrdinal: number;
+        occupiedCount: number;
+      }
+
+      const scanInsertSlots = (mapping: MR_ActiveMapping, verbose: boolean): InsertSlotScanResult => {
+        const result: InsertSlotScanResult = {
+          lastOccupiedTitle: null,
+          lastOccupiedSlotIndex: -1,
+          lastOccupiedOrdinal: -1,
+          occupiedCount: 0,
+        };
         try {
           const da = page.mHostAccess.makeDirectAccess(
             page.mHostAccess.mTrackSelection.mMixerChannel,
@@ -398,7 +411,10 @@ export const focusedInsertEffect = (
               const title = da.getObjectTitle(mapping, sid);
               const children = da.getNumberOfChildObjects(mapping, sid);
               if (children > 0) {
-                lastOccupiedTitle = title;
+                result.occupiedCount++;
+                result.lastOccupiedOrdinal = result.occupiedCount - 1;
+                result.lastOccupiedSlotIndex = s;
+                result.lastOccupiedTitle = title;
               }
               if (verbose) {
                 console.log(
@@ -421,7 +437,7 @@ export const focusedInsertEffect = (
         } catch (error) {
           console.log("[plugin-page] DA error: " + String(error));
         }
-        return lastOccupiedTitle;
+        return result;
       };
 
       // TEMPORARY diagnostics: inspect the DirectAccess insert-slot tree (for an "Insert N" label).
@@ -430,6 +446,21 @@ export const focusedInsertEffect = (
         if (slotTreeLogs >= 3) return;
         slotTreeLogs++;
         scanInsertSlots(mapping, true);
+        if (slotTreeLogs === 1) {
+          // TEMP probe: what does accessSlotAtIndex() address?
+          for (let k = 0; k <= 16; k++) {
+            try {
+              const viewer = insertEffectsViewer.accessSlotAtIndex(k);
+              console.log(
+                "[plugin-page] accessSlotAtIndex(" + k + ") runtimeID=" + viewer.getRuntimeID(mapping),
+              );
+            } catch (error) {
+              console.log(
+                "[plugin-page] accessSlotAtIndex(" + k + ") error: " + String(error),
+              );
+            }
+          }
+        }
       };
 
       // TEMPORARY diagnostics (plugin-page): learn what the viewer callbacks provide.
@@ -473,8 +504,9 @@ export const focusedInsertEffect = (
       // so both ends are handled here after a short delay (the host applies mNext/mPrev
       // asynchronously):
       //  - at the end (title unchanged after "next"): mReset jumps to the first plugin.
-      //  - at the start (title unchanged after "prev"): walk forward to the last occupied slot
-      //    (from the DirectAccess slot list) by triggering mNext repeatedly.
+      //  - at the start (title unchanged after "prev"): try an indexed jump to the last occupied
+      //    slot (accessSlotAtIndex viewer + mReset, `tryIndexedReverseWrap`) and fall back to
+      //    walking forward to it (from the DirectAccess slot list) via mNext triggers.
       let reverseWrapTarget: string | null = null;
       let reverseWrapAttempts = 0;
 
@@ -514,6 +546,52 @@ export const focusedInsertEffect = (
         );
       };
 
+      // Tries to jump directly to the target slot with a viewer created via `accessSlotAtIndex()`:
+      // triggering `mReset` on such a viewer may select its own slot. Falls back to the walk when
+      // none of the candidate index bases hits the target slot.
+      const tryIndexedReverseWrap = (
+        context: MR_ActiveDevice,
+        mapping: MR_ActiveMapping,
+        candidates: number[],
+        candidateIndex: number,
+      ) => {
+        if (reverseWrapTarget === null) {
+          return;
+        }
+        if (currentSlotTitle === reverseWrapTarget) {
+          console.log(
+            "[plugin-page] wrap prev: indexed jump OK, title=" + JSON.stringify(currentSlotTitle),
+          );
+          reverseWrapTarget = null;
+          return;
+        }
+        if (candidateIndex < candidates.length) {
+          const index = candidates[candidateIndex];
+          console.log(
+            "[plugin-page] wrap prev: indexed jump try idx=" +
+              index +
+              " now=" +
+              JSON.stringify(currentSlotTitle),
+          );
+          try {
+            const indexedViewer = insertEffectsViewer.accessSlotAtIndex(index);
+            indexedViewer.mAction.mReset.trigger(mapping);
+          } catch (error) {
+            console.log("[plugin-page] wrap prev: indexed jump error: " + String(error));
+          }
+          timerUtils.setTimeout(
+            context,
+            "pluginSlotReverseJump_" + candidateIndex,
+            (timeoutContext) =>
+              tryIndexedReverseWrap(timeoutContext, mapping, candidates, candidateIndex + 1),
+            0.35,
+          );
+          return;
+        }
+        console.log("[plugin-page] wrap prev: indexed jump failed -> walk");
+        stepReverseWrap(context);
+      };
+
       const scheduleWrapCheck = (
         context: MR_ActiveDevice,
         mapping: MR_ActiveMapping,
@@ -540,14 +618,29 @@ export const focusedInsertEffect = (
               viewerActions.mReset.trigger(mapping);
               return;
             }
-            const target = scanInsertSlots(mapping, false);
+            const info = scanInsertSlots(mapping, false);
             console.log(
-              "[plugin-page] at start -> wrap prev, target=" + JSON.stringify(target),
+              "[plugin-page] at start -> wrap prev, last=" +
+                JSON.stringify(info.lastOccupiedTitle) +
+                " slotIndex=" +
+                info.lastOccupiedSlotIndex +
+                " ordinal=" +
+                info.lastOccupiedOrdinal +
+                " occupied=" +
+                info.occupiedCount,
             );
-            if (target !== null && target !== currentSlotTitle) {
-              reverseWrapTarget = target;
+            if (
+              info.lastOccupiedTitle !== null &&
+              info.lastOccupiedTitle !== currentSlotTitle
+            ) {
+              reverseWrapTarget = info.lastOccupiedTitle;
               reverseWrapAttempts = 0;
-              stepReverseWrap(timeoutContext);
+              const candidates = [
+                info.lastOccupiedSlotIndex,
+                info.lastOccupiedSlotIndex + 1,
+                info.lastOccupiedOrdinal,
+              ];
+              tryIndexedReverseWrap(timeoutContext, mapping, candidates, 0);
             }
           },
           0.15,
