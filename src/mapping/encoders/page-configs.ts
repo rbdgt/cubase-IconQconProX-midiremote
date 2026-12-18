@@ -352,9 +352,13 @@ export const focusedInsertEffect = (
       let currentSlotTitle = "";
       let lastMapping: MR_ActiveMapping | undefined;
       let pageActivatedAt = 0;
+      let currentBank = 1;
+      let currentBankCount = 1;
 
       const setBannerState = (context: MR_ActiveDevice) => {
-        const suffix = currentSlotTitle ? " - Insert " + currentSlotTitle : "";
+        const pageSuffix =
+          currentBankCount > 1 ? " - Page " + currentBank + "/" + currentBankCount : "";
+        const suffix = currentSlotTitle ? " - Insert " + currentSlotTitle + pageSuffix : "";
         globalState.activeEncoderPageBannerSuffix.set(context, suffix);
         const sanitized = (currentPluginName || "Plugin").replace(/[^\x00-\x7F]/g, "");
         console.log(
@@ -366,18 +370,25 @@ export const focusedInsertEffect = (
         globalState.activeEncoderPageName.set(context, sanitized);
       };
 
-      // Scans the DirectAccess insert-slot tree of the selected track.
+      // Scans the DirectAccess insert-slot tree of the selected track. Only call this from timer
+      // callbacks (never from host value callbacks or press handlers).
       interface InsertSlotScanResult {
         lastOccupiedTitle: string | null;
         /** Titles (slot numbers as strings) of all occupied slots, in slot order. */
         occupiedTitles: string[];
+        /** Parameter statistics per occupied slot (from the slot's plugin object). */
+        occupiedStats: { title: string; params: number; automatable: number }[];
       }
 
       const scanInsertSlots = (
         mapping: MR_ActiveMapping,
         verbose: boolean,
       ): InsertSlotScanResult => {
-        const result: InsertSlotScanResult = { lastOccupiedTitle: null, occupiedTitles: [] };
+        const result: InsertSlotScanResult = {
+          lastOccupiedTitle: null,
+          occupiedTitles: [],
+          occupiedStats: [],
+        };
         try {
           const da = page.mHostAccess.makeDirectAccess(
             page.mHostAccess.mTrackSelection.mMixerChannel,
@@ -401,7 +412,6 @@ export const focusedInsertEffect = (
           if (typeof insertsId === "number") {
             const slotCount = da.getNumberOfChildObjects(mapping, insertsId);
             if (verbose) console.log("[plugin-page] DA inserts has " + slotCount + " slots");
-            let firstOccupiedId = -1;
             for (let s = 0; s < slotCount; s++) {
               const sid = da.getChildObjectID(mapping, insertsId, s);
               const title = da.getObjectTitle(mapping, sid);
@@ -409,9 +419,32 @@ export const focusedInsertEffect = (
               if (children > 0) {
                 result.occupiedTitles.push(title);
                 result.lastOccupiedTitle = title;
-                if (firstOccupiedId < 0) {
-                  firstOccupiedId = sid;
+                const childId = da.getChildObjectID(mapping, sid, 0);
+                let paramCount = -1;
+                let automatableCount = -1;
+                try {
+                  paramCount = da.getNumberOfParameters(mapping, childId);
+                } catch (error) {
+                  paramCount = -1;
                 }
+                if (paramCount > 0) {
+                  automatableCount = 0;
+                  for (let p = 0; p < paramCount; p++) {
+                    try {
+                      const tag = da.getParameterTagByIndex(mapping, childId, p);
+                      if (da.isParameterAutomatable(mapping, childId, tag)) {
+                        automatableCount++;
+                      }
+                    } catch (error) {
+                      // ignore invalid parameter indexes
+                    }
+                  }
+                }
+                result.occupiedStats.push({
+                  title: title,
+                  params: paramCount,
+                  automatable: automatableCount,
+                });
               }
               if (verbose) {
                 console.log(
@@ -430,58 +463,6 @@ export const focusedInsertEffect = (
                 );
               }
             }
-            // TEMP probe: dive into the first occupied slot (plugin object / parameters / pages?).
-            if (verbose && firstOccupiedId >= 0) {
-              const slotChildren = da.getNumberOfChildObjects(mapping, firstOccupiedId);
-              console.log("[plugin-page] DA first slot child count=" + slotChildren);
-              for (let c = 0; c < slotChildren; c++) {
-                const cid = da.getChildObjectID(mapping, firstOccupiedId, c);
-                let paramCount = -1;
-                try {
-                  paramCount = da.getNumberOfParameters(mapping, cid);
-                } catch (error) {
-                  paramCount = -1;
-                }
-                const grandCount = da.getNumberOfChildObjects(mapping, cid);
-                console.log(
-                  "[plugin-page] DA slot child[" +
-                    c +
-                    "] id=" +
-                    cid +
-                    " type=" +
-                    da.getObjectTypeName(mapping, cid) +
-                    " title=" +
-                    JSON.stringify(da.getObjectTitle(mapping, cid)) +
-                    " children=" +
-                    grandCount +
-                    " params=" +
-                    paramCount,
-                );
-                for (let g = 0; g < grandCount; g++) {
-                  const gid = da.getChildObjectID(mapping, cid, g);
-                  let grandParams = -1;
-                  try {
-                    grandParams = da.getNumberOfParameters(mapping, gid);
-                  } catch (error) {
-                    grandParams = -1;
-                  }
-                  console.log(
-                    "[plugin-page] DA slot grandchild[" +
-                      g +
-                      "] id=" +
-                      gid +
-                      " type=" +
-                      da.getObjectTypeName(mapping, gid) +
-                      " title=" +
-                      JSON.stringify(da.getObjectTitle(mapping, gid)) +
-                      " children=" +
-                      da.getNumberOfChildObjects(mapping, gid) +
-                      " params=" +
-                      grandParams,
-                  );
-                }
-              }
-            }
           }
         } catch (error) {
           console.log("[plugin-page] DA error: " + String(error));
@@ -489,22 +470,76 @@ export const focusedInsertEffect = (
         return result;
       };
 
-      // TEMPORARY diagnostics: inspect the DirectAccess insert-slot tree (for an "Insert N" label).
-      let slotTreeLogs = 0;
-      const logSlotTree = (mapping: MR_ActiveMapping) => {
-        if (slotTreeLogs >= 3) return;
-        slotTreeLogs++;
-        scanInsertSlots(mapping, true);
+      // Defers the DirectAccess slot scan to a timer tick (never runs inside host callbacks) and
+      // derives the number of parameter banks of the current plugin from it.
+      let pageScanLogs = 0;
+      const scheduleBankScan = (context: MR_ActiveDevice) => {
+        timerUtils.setTimeout(
+          context,
+          "pluginSlotBankScan",
+          (timeoutContext) => {
+            const mapping = lastMapping;
+            if (!mapping) {
+              return;
+            }
+            const verbose = pageScanLogs < 3;
+            if (verbose) {
+              pageScanLogs++;
+            }
+            const info = scanInsertSlots(mapping, verbose);
+            let stats: { title: string; params: number; automatable: number } | undefined;
+            for (const entry of info.occupiedStats) {
+              if (entry.title === currentSlotTitle) {
+                stats = entry;
+                break;
+              }
+            }
+            if (stats) {
+              const count =
+                stats.automatable > 0
+                  ? Math.max(1, Math.ceil(stats.automatable / 8))
+                  : stats.params > 0
+                    ? Math.max(1, Math.ceil(stats.params / 8))
+                    : 1;
+              currentBankCount = count;
+              if (currentBank > currentBankCount) {
+                currentBank = currentBankCount;
+              }
+              console.log(
+                "[plugin-page] slot stats: slot=" +
+                  JSON.stringify(currentSlotTitle) +
+                  " params=" +
+                  stats.params +
+                  " automatable=" +
+                  stats.automatable +
+                  " pages=" +
+                  currentBankCount +
+                  " bank=" +
+                  currentBank,
+              );
+            }
+            if (encoderPage.isActive.get(timeoutContext)) {
+              setBannerState(timeoutContext);
+            }
+          },
+          0.4,
+        );
       };
 
       // TEMPORARY diagnostics (plugin-page): learn what the viewer callbacks provide.
       insertEffectsViewer.mOnTitleChange = (context, mapping, title) => {
         lastMapping = mapping;
-        currentSlotTitle = title || "";
+        const newTitle = title || "";
+        const slotChanged = newTitle !== currentSlotTitle;
+        currentSlotTitle = newTitle;
         console.log("[plugin-page] viewer title: " + JSON.stringify(title));
+        if (slotChanged) {
+          currentBank = 1;
+          currentBankCount = 1;
+          scheduleBankScan(context);
+        }
         if (encoderPage.isActive.get(context)) {
           setBannerState(context);
-          logSlotTree(mapping);
         }
       };
       insertEffectsViewer.mOnChangePluginIdentity = (
@@ -530,7 +565,7 @@ export const focusedInsertEffect = (
         if (encoderPage.isActive.get(context)) {
           setBannerState(context);
         }
-        logSlotTree(mapping);
+        scheduleBankScan(context);
       };
 
       // TEMP diagnostics: what do the parameter bank zone and the first plugin parameter encoder
@@ -728,6 +763,39 @@ export const focusedInsertEffect = (
             .makeActionBinding(channelButtons.right.mSurfaceValue, actions.mNextBank)
             .setSubPage(subPage);
         }
+
+        // Track the parameter bank page for the " - Page N/M" banner suffix. No host calls here;
+        // the page count comes from the deferred DirectAccess scan.
+        const updateBank = (context: MR_ActiveDevice, delta: number) => {
+          if (!encoderPage.isActive.get(context)) {
+            return;
+          }
+          const shift = Boolean(globalState.isShiftModeActive.get(context));
+          const channelButtonsPageBanks = mappingDependencies.options
+            .mapChannelButtonsToParameterPageNavigation
+            ? !shift
+            : shift;
+          if (!channelButtonsPageBanks) {
+            return;
+          }
+          const previousBank = currentBank;
+          currentBank = Math.min(currentBankCount, Math.max(1, currentBank + delta));
+          console.log(
+            "[plugin-page] bank " +
+              (delta < 0 ? "prev" : "next") +
+              ": " +
+              previousBank +
+              " -> " +
+              currentBank +
+              "/" +
+              currentBankCount,
+          );
+          if (currentBank !== previousBank) {
+            setBannerState(context);
+          }
+        };
+        channelButtons.left.addPressCallback((context) => updateBank(context, -1));
+        channelButtons.right.addPressCallback((context) => updateBank(context, +1));
       }
 
       // Light up the channel navigation buttons ("page" buttons) while the Plug-In page is active:
@@ -766,6 +834,7 @@ export const focusedInsertEffect = (
         pageActivatedAt = performance.now();
         originalOnActivated(context);
         setChannelButtonLeds(context, 1);
+        scheduleBankScan(context);
         setBannerState(context);
       };
 
