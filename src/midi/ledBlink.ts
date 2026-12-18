@@ -31,15 +31,20 @@ export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: Tim
   let phaseOn = true;
   let wasGateActive = false;
 
+  let rotateOffset = 0;
+
   const applyPhaseToAll = (context: MR_ActiveDevice, source: string) => {
     const buttons = getBlinkButtons();
-    for (let i = 0; i < buttons.length; i++) {
+    const count = buttons.length;
+    // Rotate the send order every call so no LED is always last (or first) in the burst, in case
+    // message loss is positional.
+    const start = count > 0 ? rotateOffset++ % count : 0;
+    for (let i = 0; i < count; i++) {
+      const button = buttons[(start + i) % count];
       try {
-        buttons[i].applyBlinkPhase(context, phaseOn);
+        button.applyBlinkPhase(context, phaseOn);
       } catch (error) {
-        console.log(
-          `[led-blink] ${source} phase error on note ${buttons[i].getNote()}: ${String(error)}`,
-        );
+        console.log(`[led-blink] ${source} phase error on note ${button.getNote()}: ${String(error)}`);
       }
     }
   };

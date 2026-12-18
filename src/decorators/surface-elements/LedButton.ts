@@ -150,7 +150,12 @@ class LedButtonDecorator {
     if (this.isExtenderNote7()) {
       console.log(`[led-blink] XS note 7 phase -> ${phaseOn ? 1 : 0}`);
     }
-    this.sendNoteOn(context, phaseOn ? 1 : 0);
+    const velocity = phaseOn ? 1 : 0;
+    // Send twice back-to-back: the XS occasionally ignores a single LED message when several
+    // LEDs blink at once (observed on its strip 8 record LED) — the duplicate makes a lost
+    // toggle much less likely.
+    this.sendNoteOn(context, velocity);
+    this.sendNoteOn(context, velocity);
   };
 
   /**
