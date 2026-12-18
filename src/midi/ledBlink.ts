@@ -1,6 +1,17 @@
 import { getBlinkButtons } from "/decorators/surface-elements/LedButton";
 
 /**
+ * Global blink gate. Registered buttons only blink while the gate is active; when it is inactive
+ * they show their normal solid state. The mapping opens the gate while the transport is actually
+ * running (`mTransport.mValue.mStart`, see `src/mapping/control.ts`).
+ */
+let blinkGateActive = false;
+
+export function setLedBlinkGate(active: boolean) {
+  blinkGateActive = active;
+}
+
+/**
  * Blink ticker for `LedButton`s registered via `setBlinkWhenOn(true)`.
  *
  * Toggles the LED phase for every registered button on each `page.mOnIdle` tick. `page.mOnIdle` is
@@ -11,14 +22,23 @@ import { getBlinkButtons } from "/decorators/surface-elements/LedButton";
  */
 export function startLedBlinkTicker(page: MR_FactoryMappingPage) {
   let phaseOn = true;
+  let wasGateActive = false;
 
   page.mOnIdle = (context) => {
-    phaseOn = !phaseOn;
     try {
       const buttons = getBlinkButtons();
-      for (let i = 0; i < buttons.length; i++) {
-        buttons[i].applyBlinkPhase(context, phaseOn);
+      if (blinkGateActive) {
+        phaseOn = !phaseOn;
+        for (let i = 0; i < buttons.length; i++) {
+          buttons[i].applyBlinkPhase(context, phaseOn);
+        }
+      } else if (wasGateActive) {
+        // Gate turned off (transport stopped): restore the normal solid LED states.
+        for (let i = 0; i < buttons.length; i++) {
+          buttons[i].applyBlinkSolid(context);
+        }
       }
+      wasGateActive = blinkGateActive;
     } catch (error) {
       console.log("[led-blink] error: " + String(error));
     }

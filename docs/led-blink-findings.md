@@ -7,8 +7,12 @@ for plain blinking (useful as an "inactive / armed" indicator if needed later).
 Reference implementations:
 
 - **`main`** — production blinking: `LedButton.setBlinkWhenOn(true)` + `src/midi/ledBlink.ts`
-  (`startLedBlinkTicker(page)` called from `makeHostMapping`), first used for the transport **Record**
-  button (blinks while recording is active; `src/mapping/control.ts`).
+  (`startLedBlinkTicker(page)` called from `makeHostMapping`), used for the transport **Record**
+  button (`src/mapping/control.ts`) and the per-channel **record-enable** buttons
+  (`src/mapping/index.ts`). Blinking is gated by `setLedBlinkGate(...)` — the mapping opens it from
+  `mTransport.mValue.mStart.mOnProcessValueChange` ("transport has been started"), so the LEDs only
+  blink while the transport is actually running; when the gate closes the ticker restores the solid
+  LEDs (`LedButton.applyBlinkSolid`).
 - `probe/led-dim` (`80b3438`..`8c7e97f`, local only) — note-on velocity ladder probe
   (`src/engine/mcu/led-dim-probe.ts`).
 - `probe/led-blink` (`a9260fc`..`da15c33`, local only) — blink prototypes (blink-when-off variant for

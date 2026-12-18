@@ -1,6 +1,7 @@
 import { ControlSectionSurfaceElements } from "/device-configs";
 import { MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
+import { setLedBlinkGate } from "/midi/ledBlink";
 import { GlobalState } from "/state";
 
 /**
@@ -164,9 +165,16 @@ export function bindControlSection(
   page.makeValueBinding(buttons.transport.stop.mSurfaceValue, mTrans.mValue.mStop).setTypeToggle(); 
   page.makeValueBinding(buttons.transport.play.mSurfaceValue, mTrans.mValue.mStart).setTypeToggle(); 
   page.makeValueBinding(buttons.transport.record.mSurfaceValue, mTrans.mValue.mRecord).setTypeToggle();
-  // The Record button LED blinks while recording is active (the LED is binary, so this is the
-  // closest a "recording" indication can get to a dimmed LED — see docs/led-blink-findings.md).
-  buttons.transport.record.setBlinkWhenOn(true); 
+  // The Record button LED blinks while recording is active — but only while the transport is
+  // actually running (the LED is binary, so this is the closest a "recording" indication can get to
+  // a dimmed LED — see docs/led-blink-findings.md).
+  buttons.transport.record.setBlinkWhenOn(true);
+
+  // The blink gate: registered LEDs only blink while the transport is actually running (mStart =
+  // "Indicates if transport has been started").
+  mTrans.mValue.mStart.mOnProcessValueChange = (_context, _mapping, value) => {
+    setLedBlinkGate(Boolean(value));
+  };
 
   // Banking and Channel Navigation 
   const bank = buttons.navigation.bank;

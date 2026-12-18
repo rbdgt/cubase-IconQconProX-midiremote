@@ -55,6 +55,8 @@ export function makeHostMapping(
     // 3. Buttons
     const buttons = channelElements.buttons;
     page.makeValueBinding(buttons.record.mSurfaceValue, channel.mValue.mRecordEnable).setTypeToggle();
+    // Record-enable buttons blink while the transport is running (gated in `/midi/ledBlink`).
+    buttons.record.setBlinkWhenOn(true);
     page.makeValueBinding(buttons.solo.mSurfaceValue, channel.mValue.mSolo).setTypeToggle();
     page.makeValueBinding(buttons.mute.mSurfaceValue, channel.mValue.mMute).setTypeToggle();
     page.makeValueBinding(buttons.select.mSurfaceValue, channel.mValue.mSelected).setTypeToggle();

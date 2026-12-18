@@ -82,6 +82,7 @@ class LedButtonDecorator {
       // Turn the button's LED off when it becomes unassigned
       this.button.mSurfaceValue.mOnTitleChange = (context, title) => {
         if (title === "") {
+          this.logicalOn.set(context, 0);
           this.sendNoteOn(context, 0);
         }
       };
@@ -121,6 +122,17 @@ class LedButtonDecorator {
       return;
     }
     this.sendNoteOn(context, phaseOn ? 1 : 0);
+  };
+
+  /**
+   * Restores the normal solid LED state (called by the blink ticker when blinking is gated off,
+   * e.g. when the transport stops).
+   */
+  applyBlinkSolid = (context: MR_ActiveDevice) => {
+    if (!this.blinkWhenOn) {
+      return;
+    }
+    this.sendNoteOn(context, this.logicalOn.get(context) ? 1 : 0);
   };
 }
 
