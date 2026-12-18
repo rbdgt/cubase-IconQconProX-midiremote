@@ -10,9 +10,6 @@ import { TimerUtils } from "/util";
 let blinkGateActive = false;
 
 export function setLedBlinkGate(active: boolean) {
-  if (active !== blinkGateActive) {
-    console.log(`[led-blink] gate -> ${active}`);
-  }
   blinkGateActive = active;
 }
 
@@ -22,10 +19,12 @@ export function setLedBlinkGate(active: boolean) {
  * Phase toggling happens on `page.mOnIdle` (~9.1 Hz on Cubase 16; measured — see
  * `docs/led-blink-findings.md`), giving a uniform 50 % duty blink at ~4.6 Hz.
  *
- * In addition, the engine's `timerUtils` idle tick (~11 Hz `driver.mOnIdle`) re-sends the *current*
- * phase without toggling. On the XS, occasional LED messages are ignored when several LEDs blink
- * at once (observed: strip 8 record LED holds its state for a double beat although the message was
- * sent in lockstep) — the re-assert corrects such a lost message within ~50-90 ms.
+ * Robustness (learned on the XS, whose strip 8 record LED occasionally ignored a single LED
+ * message when several LEDs blinked at once, although it was sent in lockstep):
+ *  - every phase write is sent twice back-to-back (`LedButton.applyBlinkPhase`),
+ *  - the send order is rotated on every call in case message loss is positional,
+ *  - the engine's `timerUtils` idle tick (~11 Hz `driver.mOnIdle`) re-sends the current phase
+ *    without toggling, so a lost message self-corrects within ~50-90 ms.
  */
 export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: TimerUtils) {
   let phaseOn = true;
@@ -61,7 +60,6 @@ export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: Tim
         applyPhaseToAll(context, "page.mOnIdle");
       } else if (wasGateActive) {
         // Gate turned off (recording stopped): restore the normal solid LED states.
-        console.log("[led-blink] gate closed -> restoring solid LEDs");
         const buttons = getBlinkButtons();
         for (let i = 0; i < buttons.length; i++) {
           buttons[i].applyBlinkSolid(context);

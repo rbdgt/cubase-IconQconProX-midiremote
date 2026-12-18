@@ -7,12 +7,18 @@ for plain blinking (useful as an "inactive / armed" indicator if needed later).
 Reference implementations:
 
 - **`main`** — production blinking: `LedButton.setBlinkWhenOn(true)` + `src/midi/ledBlink.ts`
-  (`startLedBlinkTicker(page)` called from `makeHostMapping`), used for the transport **Record**
-  button (`src/mapping/control.ts`) and the per-channel **record-enable** buttons
-  (`src/mapping/index.ts`). Blinking is gated by `setLedBlinkGate(...)` — the mapping opens it from
-  `mTransport.mValue.mStart.mOnProcessValueChange` ("transport has been started"), so the LEDs only
-  blink while the transport is actually running; when the gate closes the ticker restores the solid
-  LEDs (`LedButton.applyBlinkSolid`).
+  (`startLedBlinkTicker(page, timerUtils)` called from `makeHostMapping`), used for the transport
+  **Record** button (`src/mapping/control.ts`) and the per-channel **record-enable** buttons
+  (`src/mapping/index.ts`). Blinking is gated by `setLedBlinkGate(...)` — the mapping opens it while
+  **recording is actually happening**: `mTransport.mValue.mStart` (transport running) **and**
+  `mTransport.mValue.mRecord` (record engaged), from their `mOnProcessValueChange` callbacks; when
+  the gate closes the ticker restores the solid LEDs (`LedButton.applyBlinkSolid`).
+  - Robustness (learned on hardware): the XS occasionally ignored a single LED message for its
+    strip-8 record LED (extender note 7) when 3+ LEDs blinked at once, although the script sent it
+    in lockstep (verified by logging; so a delivery/device issue, not a logic issue). Mitigations:
+    each phase write is sent twice back-to-back (`LedButton.applyBlinkPhase`), the send order is
+    rotated per call, and the engine's `timerUtils` idle tick (~11 Hz, `driver.mOnIdle`) re-sends
+    the current phase without toggling (~9.1 Hz toggling stays on `page.mOnIdle`).
 - `probe/led-dim` (`80b3438`..`8c7e97f`, local only) — note-on velocity ladder probe
   (`src/engine/mcu/led-dim-probe.ts`).
 - `probe/led-blink` (`a9260fc`..`da15c33`, local only) — blink prototypes (blink-when-off variant for

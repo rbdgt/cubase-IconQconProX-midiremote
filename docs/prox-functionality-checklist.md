@@ -53,9 +53,9 @@ Target hardware: **iCON QCon Pro X** (main) + optional **QCon Pro XS** extenders
 
 ### 2.4 Channel buttons
 - [ ] Record / Solo / Mute / Select: value bindings with LEDs (toggle).
-- [ ] Record-enable LED blinks while the track is record-enabled **and** the transport is running
-  (blink gate on `mTransport.mValue.mStart`; ~4.6 Hz uniform via `page.mOnIdle`, see
-  `docs/led-blink-findings.md`).
+- [ ] Record-enable LED blinks while the track is record-enabled **and** recording is actually
+  happening (blink gate on `mStart && mRecord`; ~4.6 Hz uniform via `page.mOnIdle`, see
+  `docs/led-blink-findings.md`). Solid while armed but not recording / stopped.
 - [ ] LED turns off when the channel becomes unassigned.
 - [ ] Solo Defeat LED reflects solo state `[API]` (no host value — see bug log).
 
@@ -105,8 +105,8 @@ assignments leave it blank.
 
 - [ ] Rewind / Forward (Shift => Return to Zero / Go to End).
 - [ ] Stop / Play / Record (toggle states).
-- [ ] Record LED blinks while recording is active — only while the transport is actually running
-  (blink gate on `mTransport.mValue.mStart`; `LedButton.setBlinkWhenOn` + `page.mOnIdle` blink ticker,
+- [ ] Record LED blinks while recording is active — only while recording is actually happening
+  (blink gate on `mStart && mRecord`; `LedButton.setBlinkWhenOn` + `page.mOnIdle` blink ticker,
   ~4.6 Hz uniform; see `docs/led-blink-findings.md`).
 - [ ] Cycle toggle; Punch (Auto Punch In) `[API]` LED.
 - [ ] Markers: previous / insert / next.

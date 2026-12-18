@@ -263,9 +263,12 @@ name `iCON QCon Pro X`) is done and `feat/unify-engine` is merged into `main`.
   (~9.1 Hz; engine idle ~11 Hz; `makeRepeating()` fires once and never repeats on Cubase 16), but
   the clocks are too slow/jittery for a dim illusion. All measurements + the blink recipe:
   `docs/led-blink-findings.md`. Blinking is now used on `main` for the transport **Record** button
-  and the per-channel **record-enable** buttons — both blink only while the transport is actually
-  running (blink gate on `mTransport.mValue.mStart`; `LedButton.setBlinkWhenOn(true)` +
-  `src/midi/ledBlink.ts`). The velocity probe also showed that `devices[0]` is the **extender**
+  and the per-channel **record-enable** buttons — both blink only while recording is actually
+  happening (blink gate on `mStart && mRecord`; `LedButton.setBlinkWhenOn(true)` +
+  `src/midi/ledBlink.ts`). The XS occasionally ignored one LED message for its strip-8 record LED
+  (extender note 7) when 3+ LEDs blinked — mitigated by duplicate sends, rotated send order and a
+  re-assert on the `timerUtils` idle tick (hardware-validated 2026-12-18). The velocity probe also
+  showed that `devices[0]` is the **extender**
   (`options.devices = ["extender", "main"]`) — pick the main via `ports.isExtender`.
 - **Cubase's Duktape is ES5:** `Array.prototype.find` (and other ES6 methods) do not exist at runtime
   (`TypeError: undefined not callable (property 'find' of [object Array])`) — use loops / `filter`.
