@@ -8,6 +8,9 @@ import { getBlinkButtons } from "/decorators/surface-elements/LedButton";
 let blinkGateActive = false;
 
 export function setLedBlinkGate(active: boolean) {
+  if (active !== blinkGateActive) {
+    console.log(`[led-blink] gate -> ${active}`);
+  }
   blinkGateActive = active;
 }
 
@@ -30,10 +33,17 @@ export function startLedBlinkTicker(page: MR_FactoryMappingPage) {
       if (blinkGateActive) {
         phaseOn = !phaseOn;
         for (let i = 0; i < buttons.length; i++) {
-          buttons[i].applyBlinkPhase(context, phaseOn);
+          try {
+            buttons[i].applyBlinkPhase(context, phaseOn);
+          } catch (error) {
+            console.log(
+              `[led-blink] phase error on note ${buttons[i].getNote()}: ${String(error)}`,
+            );
+          }
         }
       } else if (wasGateActive) {
         // Gate turned off (transport stopped): restore the normal solid LED states.
+        console.log("[led-blink] gate closed -> restoring solid LEDs");
         for (let i = 0; i < buttons.length; i++) {
           buttons[i].applyBlinkSolid(context);
         }

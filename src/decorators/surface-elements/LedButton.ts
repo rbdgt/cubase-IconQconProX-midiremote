@@ -49,6 +49,9 @@ class LedButtonDecorator {
   setLedValue = (context: MR_ActiveDevice, value: number) => {
     this.ledValue.set(context, value);
     this.logicalOn.set(context, value ? 1 : 0);
+    if (this.blinkWhenOn) {
+      console.log(`[led-blink] note ${this.note} setLedValue(${value})`);
+    }
     this.sendNoteOn(context, value);
   };
 
@@ -62,6 +65,9 @@ class LedButtonDecorator {
       .bindToNote(channelNumber, note);
     this.onSurfaceValueChange.addCallback((context, newValue) => {
       this.logicalOn.set(context, newValue ? 1 : 0);
+      if (this.blinkWhenOn) {
+        console.log(`[led-blink] note ${this.note} surface value change -> ${newValue}`);
+      }
       this.sendNoteOn(context, newValue || this.ledValue.get(context));
     });
 
@@ -70,6 +76,9 @@ class LedButtonDecorator {
     // pressed.
     this.shadowValue.mMidiBinding.setInputPort(ports.input).bindToNote(channelNumber, note);
     this.shadowValue.mOnProcessValueChange = (context, newValue) => {
+      if (this.blinkWhenOn) {
+        console.log(`[led-blink] note ${this.note} shadow value change -> ${newValue}`);
+      }
       this.sendNoteOn(
         context,
         newValue ||
@@ -82,6 +91,9 @@ class LedButtonDecorator {
       // Turn the button's LED off when it becomes unassigned
       this.button.mSurfaceValue.mOnTitleChange = (context, title) => {
         if (title === "") {
+          if (this.blinkWhenOn) {
+            console.log(`[led-blink] note ${this.note} title cleared -> LED off`);
+          }
           this.logicalOn.set(context, 0);
           this.sendNoteOn(context, 0);
         }
@@ -108,9 +120,14 @@ class LedButtonDecorator {
     const index = blinkButtons.indexOf(this);
     if (enabled && index < 0) {
       blinkButtons.push(this);
+      console.log(`[led-blink] registered note ${this.note} (total ${blinkButtons.length})`);
     } else if (!enabled && index >= 0) {
       blinkButtons.splice(index, 1);
     }
+  };
+
+  getNote = () => {
+    return this.note;
   };
 
   /**
@@ -132,7 +149,9 @@ class LedButtonDecorator {
     if (!this.blinkWhenOn) {
       return;
     }
-    this.sendNoteOn(context, this.logicalOn.get(context) ? 1 : 0);
+    const on = this.logicalOn.get(context) ? 1 : 0;
+    console.log(`[led-blink] note ${this.note} solid -> ${on}`);
+    this.sendNoteOn(context, on);
   };
 }
 
