@@ -418,6 +418,78 @@ export const focusedInsertEffect = (
       };
       const isNonEmptySignature = (signature: string) => signature.replace(/[|@]/g, "") !== "";
 
+      // Dedicated sub page area gating the jog-wheel parameter-bank paging on the Plug-In page:
+      // active only while the page is active AND the Scrub mode is enabled.
+      const wheelPagingArea = page.makeSubPageArea("Plugin Wheel Paging");
+      const wheelPagingDisabled = wheelPagingArea.makeSubPage("Plugin Wheel Paging Off");
+      const wheelPagingEnabled = wheelPagingArea.makeSubPage("Plugin Wheel Paging On");
+      const mainJogWheel = mainDevices[0]?.controlSectionElements.jogWheel;
+      if (mainJogWheel) {
+        page
+          .makeActionBinding(mainJogWheel.mJogLeftValue, actions.mPrevBank)
+          .setSubPage(wheelPagingEnabled);
+        page
+          .makeActionBinding(mainJogWheel.mJogRightValue, actions.mNextBank)
+          .setSubPage(wheelPagingEnabled);
+      }
+      const setWheelPaging = (mapping: MR_ActiveMapping, enabled: boolean) => {
+        try {
+          (enabled ? wheelPagingEnabled : wheelPagingDisabled).mAction.mActivate.trigger(mapping);
+        } catch (error) {
+          console.log("[plugin-page] wheel paging trigger error: " + String(error));
+        }
+      };
+
+      // TEMP: test whether the parameter bank actions can be triggered programmatically
+      // (needed for automatic page-count discovery).
+      let triggerTestPending = false;
+      const runTriggerTest = (context: MR_ActiveDevice) => {
+        const mapping = lastMapping;
+        if (!mapping) {
+          return;
+        }
+        const sigBefore = pageSignature(context);
+        console.log("[plugin-page] trigger test: before=" + JSON.stringify(sigBefore));
+        try {
+          actions.mNextBank.trigger(mapping);
+        } catch (error) {
+          console.log("[plugin-page] trigger error: " + String(error));
+        }
+        timerUtils.setTimeout(
+          context,
+          "pluginTriggerTest1",
+          (c1) => {
+            const sigAfter = pageSignature(c1);
+            console.log(
+              "[plugin-page] trigger test: after mNextBank changed=" +
+                (sigAfter !== sigBefore) +
+                " sig=" +
+                JSON.stringify(sigAfter),
+            );
+            try {
+              actions.mResetBank.trigger(mapping);
+            } catch (error) {
+              console.log("[plugin-page] trigger error: " + String(error));
+            }
+            timerUtils.setTimeout(
+              c1,
+              "pluginTriggerTest2",
+              (c2) => {
+                const sigReset = pageSignature(c2);
+                console.log(
+                  "[plugin-page] trigger test: after mResetBank back=" +
+                    (sigReset === sigBefore) +
+                    " sig=" +
+                    JSON.stringify(sigReset),
+                );
+              },
+              0.6,
+            );
+          },
+          0.6,
+        );
+      };
+
       const setBannerState = (context: MR_ActiveDevice) => {
         const pageSuffix =
           currentBankCount > 1
@@ -520,10 +592,20 @@ export const focusedInsertEffect = (
           currentBankCount = 0;
           firstPageSig = null;
           pendingBankCheck = null;
+          triggerTestPending = true;
         }
         if (encoderPage.isActive.get(context)) {
           if (!isJogOverrideActive) {
             applyJogOverride(mapping);
+          }
+          if (triggerTestPending) {
+            triggerTestPending = false;
+            timerUtils.setTimeout(
+              context,
+              "pluginTriggerTest0",
+              (testContext) => runTriggerTest(testContext),
+              1.0,
+            );
           }
           setBannerState(context);
         }
@@ -866,31 +948,28 @@ export const focusedInsertEffect = (
         channelButtons.right.addPressCallback((context) => updateBank(context, +1));
 
         if (device === mainDevices[0]) {
-          // Scrub wheel: while the Plug-In page is active the wheel pages through the plugin's
-          // parameter banks. The host action is driven by action bindings (jog value -> bank
-          // action); the callbacks below only track the page for the banner suffix. The Jog Wheel
-          // sub page area is switched to its binding-less override sub page while this page is
-          // active (see applyJogOverride), so no Jog/Nudge commands fire on the wheel.
+          // Scrub wheel: while the Plug-In page is active AND the Scrub mode is enabled, the
+          // wheel pages through the plugin's parameter banks. The host action is driven by the
+          // action bindings on the "Plugin Wheel Paging On" sub page (see setWheelPaging); the
+          // Jog Wheel sub page area itself is switched to its binding-less override sub page while
+          // this page is active (see applyJogOverride), so no Jog/Nudge commands fire on the wheel.
           const scrubButton = device.controlSectionElements.buttons.scrub;
           if (scrubButton) {
             scrubButton.addPressCallback((context) => {
-              if (encoderPage.isActive.get(context)) {
-                // While overridden the Scrub button has no binding (wheel always pages banks).
-                return;
-              }
               scrubModeEnabled = !scrubModeEnabled;
               console.log("[plugin-page] scrub mode -> " + scrubModeEnabled);
+              if (encoderPage.isActive.get(context)) {
+                // Mirror the LED state of the Scrub/Jog toggle and gate the wheel paging.
+                scrubButton.setLedValue(context, scrubModeEnabled ? 0 : 1);
+                if (lastMapping) {
+                  setWheelPaging(lastMapping, scrubModeEnabled);
+                }
+              }
             });
           }
           const jogWheel = device.controlSectionElements.jogWheel;
-          for (const subPage of mappingDependencies.options.mapChannelButtonsToParameterPageNavigation
-            ? [subPages.default, subPages.flip]
-            : [subPages.defaultShift, subPages.flipShift]) {
-            page.makeActionBinding(jogWheel.mJogLeftValue, actions.mPrevBank).setSubPage(subPage);
-            page.makeActionBinding(jogWheel.mJogRightValue, actions.mNextBank).setSubPage(subPage);
-          }
           jogWheel.addJogCallback((context, integerDifference) => {
-            if (!encoderPage.isActive.get(context)) {
+            if (!encoderPage.isActive.get(context) || !scrubModeEnabled) {
               return;
             }
             console.log("[plugin-page] jog " + (integerDifference < 0 ? "left" : "right"));
@@ -937,6 +1016,7 @@ export const focusedInsertEffect = (
         setChannelButtonLeds(context, 1);
         if (lastMapping) {
           applyJogOverride(lastMapping);
+          setWheelPaging(lastMapping, scrubModeEnabled);
         }
         setBannerState(context);
       };
@@ -947,6 +1027,7 @@ export const focusedInsertEffect = (
         originalOnDeactivated(context);
         setChannelButtonLeds(context, 0);
         if (lastMapping) {
+          setWheelPaging(lastMapping, false);
           removeJogOverride(lastMapping);
         }
         globalState.activeEncoderPageBannerSuffix.set(context, "");
