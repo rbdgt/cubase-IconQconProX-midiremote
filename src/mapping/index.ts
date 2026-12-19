@@ -80,6 +80,13 @@ export function makeHostMapping(
     // Record-enable buttons blink while the transport is running (gated in `/midi/ledBlink`).
     buttons.record.setBlinkWhenOn(true);
     page.makeValueBinding(buttons.solo.mSurfaceValue, channel.mValue.mSolo).setTypeToggle();
+    // Solo state for the Solo-button blink: the bound surface value changes whenever the channel's
+    // solo state changes (host -> surface and button presses); the host value callback is kept as
+    // an additional trigger.
+    buttons.solo.onSurfaceValueChange.addCallback((context, value) => {
+      channelSoloStates[channelIndex] = Boolean(value);
+      updateSoloDefeatLed(context);
+    });
     channel.mValue.mSolo.mOnProcessValueChange = (context, _mapping, value) => {
       channelSoloStates[channelIndex] = Boolean(value);
       updateSoloDefeatLed(context);
