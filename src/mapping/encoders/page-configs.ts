@@ -521,11 +521,15 @@ export const focusedInsertEffect = (
 
       // Auto-discovers the number of parameter banks of the current plugin. The parameter bank
       // zone actions can be triggered programmatically (verified on hardware): reset to the first
-      // bank, then step through all banks with mNextBank until the page content signature returns
-      // to the first page, count the steps and reset to page 1 again.
+      // bank, then step through all banks with mNextBank until the page content signature (the
+      // parameter names + values of the 8 main encoders) returns to the first page, count the
+      // steps and reset to page 1 again. Each step polls until the content changed (about one
+      // timer tick), so the walk takes only as long as the host needs to update the parameters.
+      // Discovered counts are cached per plugin name for the rest of the session.
       const MAX_DISCOVERY_STEPS = 64;
       let discoveryToken = 0;
       let discoveryRunning = false;
+      const knownBankCounts: Record<string, number> = {};
       const discoverBankCount = (context: MR_ActiveDevice, mapping: MR_ActiveMapping) => {
         const token = ++discoveryToken;
         discoveryRunning = true;
@@ -542,14 +546,93 @@ export const focusedInsertEffect = (
             if (token !== discoveryToken || !encoderPage.isActive.get(c0)) {
               return;
             }
-            logSlotParameters(mapping);
             const firstSig = pageSignature(c0);
             console.log("[plugin-page] discovery firstSig=" + JSON.stringify(firstSig));
-            console.log("[plugin-page] discovery page0: " + JSON.stringify(pageTitles()));
-            const step = (ctx: MR_ActiveDevice, k: number, prevSig: string) => {
+
+            const cancelled = (ctx: MR_ActiveDevice) => {
               if (token !== discoveryToken || !encoderPage.isActive.get(ctx)) {
                 discoveryRunning = false;
                 console.log("[plugin-page] discovery cancelled");
+                return true;
+              }
+              return false;
+            };
+
+            const finish = (pageCount: number, ctx: MR_ActiveDevice) => {
+              currentBankCount = Math.max(1, pageCount);
+              currentBank = 1;
+              if (currentPluginName) {
+                knownBankCounts[currentPluginName] = currentBankCount;
+              }
+              console.log(
+                "[plugin-page] discovery done: pages=" +
+                  currentBankCount +
+                  " (plugin=" +
+                  JSON.stringify(currentPluginName) +
+                  ")",
+              );
+              try {
+                actions.mResetBank.trigger(mapping);
+              } catch (error) {
+                console.log("[plugin-page] discovery reset error: " + String(error));
+              }
+              timerUtils.setTimeout(
+                ctx,
+                "pluginBankDiscoverFinalReset",
+                (c2) => {
+                  discoveryRunning = false;
+                  console.log(
+                    "[plugin-page] discovery reset sig ok=" +
+                      (pageSignature(c2) === firstSig) +
+                      " bank=" +
+                      currentBank +
+                      "/" +
+                      currentBankCount,
+                  );
+                  if (encoderPage.isActive.get(c2)) {
+                    setBannerState(c2);
+                  }
+                },
+                0.5,
+              );
+            };
+
+            const poll = (ctx: MR_ActiveDevice, k: number, prevSig: string, attempt: number) => {
+              timerUtils.setTimeout(
+                ctx,
+                "pluginBankDiscover" + k + "_" + attempt,
+                (c1) => {
+                  if (cancelled(c1)) {
+                    return;
+                  }
+                  const sig = pageSignature(c1);
+                  if (sig !== prevSig) {
+                    if (sig === firstSig) {
+                      // Wrapped around to the first page after k steps: k pages in total.
+                      finish(k, c1);
+                      return;
+                    }
+                    if (k >= MAX_DISCOVERY_STEPS) {
+                      discoveryRunning = false;
+                      console.log("[plugin-page] discovery aborted (max steps)");
+                      return;
+                    }
+                    triggerNextStep(c1, k + 1, sig);
+                    return;
+                  }
+                  if (attempt >= 8) {
+                    // Content did not change within ~0.8 s: the host clamped after k - 1 pages.
+                    finish(Math.max(1, k - 1), c1);
+                    return;
+                  }
+                  poll(c1, k, prevSig, attempt + 1);
+                },
+                0.1,
+              );
+            };
+
+            const triggerNextStep = (ctx: MR_ActiveDevice, k: number, prevSig: string) => {
+              if (cancelled(ctx)) {
                 return;
               }
               try {
@@ -557,72 +640,10 @@ export const focusedInsertEffect = (
               } catch (error) {
                 console.log("[plugin-page] discovery trigger error: " + String(error));
               }
-              timerUtils.setTimeout(
-                ctx,
-                "pluginBankDiscover" + k,
-                (c1) => {
-                  if (token !== discoveryToken || !encoderPage.isActive.get(c1)) {
-                    discoveryRunning = false;
-                    console.log("[plugin-page] discovery cancelled");
-                    return;
-                  }
-                  const sig = pageSignature(c1);
-                  console.log("[plugin-page] discovery page" + k + ": " + JSON.stringify(pageTitles()));
-                  let count = -1;
-                  if (sig === firstSig) {
-                    // Wrapped around to the first page after k steps: k pages in total.
-                    count = k;
-                  } else if (sig === prevSig) {
-                    // Content did not change: the host clamped after k - 1 pages.
-                    count = k - 1;
-                  }
-                  if (count >= 1) {
-                    currentBankCount = Math.max(1, count);
-                    currentBank = 1;
-                    console.log(
-                      "[plugin-page] discovery done: pages=" +
-                        currentBankCount +
-                        " (steps=" +
-                        k +
-                        ")",
-                    );
-                    try {
-                      actions.mResetBank.trigger(mapping);
-                    } catch (error) {
-                      console.log("[plugin-page] discovery reset error: " + String(error));
-                    }
-                    timerUtils.setTimeout(
-                      c1,
-                      "pluginBankDiscoverFinalReset",
-                      (c2) => {
-                        discoveryRunning = false;
-                        console.log(
-                          "[plugin-page] discovery reset sig ok=" +
-                            (pageSignature(c2) === firstSig) +
-                            " bank=" +
-                            currentBank +
-                            "/" +
-                            currentBankCount,
-                        );
-                        if (encoderPage.isActive.get(c2)) {
-                          setBannerState(c2);
-                        }
-                      },
-                      0.5,
-                    );
-                    return;
-                  }
-                  if (k >= MAX_DISCOVERY_STEPS) {
-                    discoveryRunning = false;
-                    console.log("[plugin-page] discovery aborted (max steps)");
-                    return;
-                  }
-                  step(c1, k + 1, sig);
-                },
-                0.25,
-              );
+              poll(ctx, k, prevSig, 0);
             };
-            step(c0, 1, firstSig);
+
+            triggerNextStep(c0, 1, firstSig);
           },
           0.5,
         );
@@ -772,7 +793,9 @@ export const focusedInsertEffect = (
         formatVersion,
       ) => {
         lastMapping = mapping;
-        currentPluginName = pluginName || "";
+        const newPluginName = pluginName || "";
+        const pluginChanged = newPluginName !== currentPluginName;
+        currentPluginName = newPluginName;
         console.log(
           "[plugin-page] plugin identity: " +
             JSON.stringify(pluginName) +
@@ -783,6 +806,23 @@ export const focusedInsertEffect = (
             " format=" +
             JSON.stringify(formatVersion),
         );
+        if (pluginChanged) {
+          discoveryToken++; // cancel a running discovery
+          discoveryRunning = false;
+          currentBank = 1;
+          firstPageSig = null;
+          pendingBankCheck = null;
+          const known = newPluginName ? knownBankCounts[newPluginName] : undefined;
+          if (typeof known === "number") {
+            currentBankCount = known;
+            console.log("[plugin-page] known plugin -> pages=" + known);
+          } else {
+            currentBankCount = 0;
+            if (encoderPage.isActive.get(context)) {
+              discoverBankCount(context, mapping);
+            }
+          }
+        }
         if (encoderPage.isActive.get(context)) {
           setBannerState(context);
         }
