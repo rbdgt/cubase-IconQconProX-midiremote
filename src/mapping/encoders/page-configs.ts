@@ -483,6 +483,32 @@ export const focusedInsertEffect = (
           Boolean(uiScaleIncreaseVariable && uiScaleDecreaseVariable),
       );
       if (scaleSurface && xsScaleEncoderDevice) {
+        // DIAGNOSTIC PROBES (read-only, alongside the working handler):
+        // 1) absolute binding on the same CC to learn the raw CC values per detent
+        // 2) relative binding with value range 0..63 to see whether the host scales the delta
+        const absProbe = scaleSurface.makeCustomValueVariable("uiScaleProbeAbs");
+        absProbe.mMidiBinding
+          .setInputPort(xsScaleEncoderDevice.ports.input)
+          .bindToControlChange(0, xsScaleEncoderCC)
+          .setTypeAbsolute();
+        absProbe.mOnProcessValueChange = (_context, value) => {
+          console.log(
+            "[ui-scale] probe abs value=" +
+              value.toFixed(5) +
+              " raw=" +
+              Math.round(value * 0x7f),
+          );
+        };
+        const rangeProbe = scaleSurface.makeCustomValueVariable("uiScaleProbeR63");
+        rangeProbe.mMidiBinding
+          .setInputPort(xsScaleEncoderDevice.ports.input)
+          .bindToControlChange(0, xsScaleEncoderCC)
+          .setValueRange(0, 63)
+          .setTypeRelativeSignedBit();
+        rangeProbe.mOnProcessValueChange = (_context, value) => {
+          console.log("[ui-scale] probe r63 value=" + value.toFixed(5));
+        };
+
         // reportSubSteps: the host's relative decoding yields about half a step per detent, so
         // `integerDifference` alone rounds every other detent to 0. Report all non-zero differences
         // and count at least one step per event → one scaling step per detent.

@@ -118,6 +118,7 @@ function createMockApi() {
       "bindToNote",
       "bindToControlChange",
       "bindToPitchBend",
+      "setValueRange",
       "setTypeAbsolute",
       "setTypeRelativeSignedBit",
       "setTypeRelativeTwosComplement",
