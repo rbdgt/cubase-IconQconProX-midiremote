@@ -207,7 +207,7 @@ function bindChannelElements(device: Device, globalState: GlobalState, timerUtil
           }
         for (const button of toggleButtons) {
           const value = button.mSurfaceValue.getProcessValue(context);
-          button.setLedValue(context, value ? 1 : 0);
+          button.applyHostLedValue(context, value);
         }
       }
 

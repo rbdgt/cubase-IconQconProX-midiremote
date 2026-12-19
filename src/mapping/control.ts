@@ -4,7 +4,7 @@ import { makeTrackedCommandBinding } from "./commandAvailability";
 import { isJogWheelSuppressed } from "./jogWheelGate";
 import { MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
-import { setLedBlinkGate } from "/midi/ledBlink";
+import { setBlinkTempoBPM, setLedBlinkGate } from "/midi/ledBlink";
 import { GlobalState } from "/state";
 import { LifecycleCallbacks, TimerUtils } from "/util";
 
@@ -317,6 +317,17 @@ export function bindControlSection(
   // Automation 
   page.makeValueBinding(buttons.automation.read.mSurfaceValue, host.mTrackSelection.mMixerChannel.mValue.mAutomationRead).setTypeToggle(); 
   page.makeValueBinding(buttons.automation.write.mSurfaceValue, host.mTrackSelection.mMixerChannel.mValue.mAutomationWrite).setTypeToggle(); 
+  // In the LED "all on" (night) mode, active Read/Write blink so they stand out from forced-lit buttons.
+  buttons.automation.read.setBlinkWhenOn(true, "forceOnly");
+  buttons.automation.write.setBlinkWhenOn(true, "forceOnly");
+
+  // Tempo for tempo-synced LED blinking (default 120 BPM until the host reports the project tempo).
+  host.mTransport.mTimeDisplay.mOnChangeTempoBPM = (_context, _mapping, tempoBPM) => {
+    if (tempoBPM > 0) {
+      setBlinkTempoBPM(tempoBPM);
+      console.log("[blink] tempo=" + tempoBPM + " BPM");
+    }
+  };
   makeTrackedCommandBinding(page, buttons.automation.project.mSurfaceValue, "Project", "Bring To Front"); 
   makeTrackedCommandBinding(page, buttons.automation.mixer.mSurfaceValue, "Devices", "Mixer");
 

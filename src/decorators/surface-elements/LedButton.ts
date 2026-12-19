@@ -109,6 +109,17 @@ class LedButtonDecorator {
     this.sendNoteOn(context, value);
   };
 
+  /**
+   * Applies a host-driven LED state (e.g. a value-bound channel button) without leaving a
+   * persistent `ledValue` override behind. Using `setLedValue(1)` on a host-bound button made the
+   * LED stick ON because `onSurfaceValueChange` sends `newValue || ledValue`.
+   */
+  applyHostLedValue = (context: MR_ActiveDevice, value: boolean | number) => {
+    this.logicalOn.set(context, value ? 1 : 0);
+    this.ledValue.set(context, 0);
+    this.sendNoteOn(context, value ? 1 : 0);
+  };
+
   bindToNote = (ports: MidiPortPair, note: number, channelNumber = 0) => {
     this.ports = ports;
     this.channelNumber = channelNumber;
