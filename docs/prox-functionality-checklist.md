@@ -100,8 +100,9 @@ assignments leave it blank.
   skipped (`followPluginWindowInFocus().excludeEmptySlots()`); wrap-around at both ends (forward via
   the viewer's `mReset`, backward via the DA slot list + `mNext`). Banner shows the plugin name and
   ` - Insert N` (slot number from the viewer title). XS encoders 1–3 = plugin On / Bypass / Edit,
-  X encoders = the plugin's parameters; Channel ◀ ▶ page the parameter banks (no wrap,
-  `setWrapAround(false)`); with Scrub enabled the jog wheel also pages the banks. No page
+  X encoders = the plugin's Remote Control Editor parameter pages; Channel ◀ ▶ page the
+  parameter banks (host wraps at the ends — do **not** call `setWrapAround(false)`,
+  bug log P5); with Scrub enabled the jog wheel also pages the banks. No page
   count/index is shown — the API doesn't expose one (bug log P1).
 - [ ] **EQ**: EQ bands 1&2 then 3&4; push toggles band enable (gain push inverts gain).
 - [ ] **Instrument**: page 1 = VST quick controls; then channel-strip Gate/Compressor/Tools/
@@ -215,7 +216,7 @@ When the unit is available, for the migrated Pro X vs the current build:
 | 2026-12-09 | Pro X v2 — `iCON QCon Pro X v2`, `Local/icon/qcon-pro-x-v2/`, SHA256 `D2A4EE2E…0A4C`, Cubase 16 | **Passed.** The v2 behaves exactly like the original script, including the pre-existing issues (same bugs, no new ones). No migration regressions. The pre-existing bugs become the next work item; the original `Local/icon/qcon_pro_x/` can be retired when convenient. |
 | 2026-12-14 | Pro X v2, SHA256 `6DD0EE03…2C9B` (bug-fix build: S2–S5, C4) | **Passed on hardware** (Cubase 16): S2–S5/C4 confirmed good; both surfaces (Pro X + QCon Pro XS extender) work. The extender-input scare (bug log S7) was stale Cubase MIDI Remote state, resolved by a clean re-detect (no code change). Cut-over: device renamed back to `iCON QCon Pro X` (build `59B70C56…DB82B`, rename only), exported to `Local/icon/qcon-pro-x/` — see `docs/prox-bug-log.md` hardware validation table. |
 | 2026-12-18 | `main` `3649db8`, SHA256 `C8171EDA…D201` (recording-blink feature: Record + record-enable LEDs) | **Passed on hardware** (Cubase 16, Pro X + QCon Pro XS): Record button and armed record-enable LEDs blink only while recording is actually happening (`mStart && mRecord`), solid/off otherwise; XS strip-8 record LED quirk mitigated (duplicate sends + rotated order + timerUtils re-assert). User: "The current script runs very well." |
-| 2026-12-19 | `feat/plugin-slot-switch` `c7c49ae`, SHA256 `DFC5E89D…B764` (Plug-In page: insert-slot stepping, banner ` - Insert N`, scrub-wheel bank paging) | **Validated iteratively on hardware** (Cubase 16, Pro X + Pro XS): Plug-In/Shift+Plug-In step through occupied insert slots with wrap-around both ways; banner shows plugin name + ` - Insert N`; XS encoders 1–3 ON/BYPASS/EDIT, X encoders plugin parameters; Channel ◀ ▶ page the banks (no wrap after `setWrapAround(false)`); Scrub enabled → jog wheel pages the banks (Nudge/Jog disabled on the page). Page counter/page-count display dropped by decision (API exposes none; blocked in the Remote Control Editor — bug log P1). Final cleanup build awaiting the post-cleanup reload sanity check. |
+| 2026-12-19 | `feat/plugin-slot-switch` `c7c49ae`, SHA256 `DFC5E89D…B764` (Plug-In page: insert-slot stepping, banner ` - Insert N`, scrub-wheel bank paging) | **Validated iteratively on hardware** (Cubase 16, Pro X + Pro XS): Plug-In/Shift+Plug-In step through occupied insert slots with wrap-around both ways; banner shows plugin name + ` - Insert N`; XS encoders 1–3 ON/BYPASS/EDIT, X encoders plugin parameters; Channel ◀ ▶ page the banks (host wrap at the ends — `setWrapAround(false)` removed, bug log P5); Scrub enabled → jog wheel pages the banks (Nudge/Jog disabled on the page). Page counter/page-count display dropped by decision (API exposes none; blocked in the Remote Control Editor — bug log P1). Final cleanup build awaiting the post-cleanup reload sanity check. |
 
 ## 17. Migration notes (implementation hints, not requirements)
 

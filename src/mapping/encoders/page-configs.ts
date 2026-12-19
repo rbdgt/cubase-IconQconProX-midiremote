@@ -301,13 +301,9 @@ export const focusedInsertEffect = (
     .followPluginWindowInFocus()
     .excludeEmptySlots();
   const parameterBankZone = insertEffectsViewer.mParameterBankZone;
-  // Parameter banks paged by Channel Left/Right or the scrub wheel stop at the first/last page
-  // instead of wrapping around.
-  try {
-    parameterBankZone.setWrapAround(false);
-  } catch (error) {
-    // Not supported by this host version - paging keeps its default behaviour.
-  }
+  // Do NOT call `parameterBankZone.setWrapAround(false)`: on Cubase 16 it makes the bank zone fall
+  // back from the plugin's Remote Control Editor pages to the raw parameter list (Frequency: 44
+  // pages of odd parameters instead of the 28 RCE pages). The default wraps at the ends.
 
   const deviceKinds = options?.devices ?? ["extender", "main"];
   const isExtenderChannel = (channelIndex: number) =>

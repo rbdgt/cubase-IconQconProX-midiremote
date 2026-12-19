@@ -110,7 +110,7 @@ Hard-won behaviours of `mInsertAndStripEffects`, `MR_HostInsertEffectViewer` and
   main encoder). `mAction.mPrevBank/mNextBank/mResetBank` page the banks and **can be triggered
   programmatically from timer callbacks** (verified 2026-12-19) — an automatic page-count walk is
   technically possible (mReset → mNext steps until the page content returns), but was rejected by
-  the user (slow, visible). `setWrapAround(false)` clamps the paging at first/last page.
+  the user (slow, visible). **Do NOT call `setWrapAround(false)`**: on Cubase 16 it makes the bank zone fall back to the raw parameter list (Frequency: 44 pages of odd parameters) instead of the Remote Control Editor pages; the default wraps at the ends.
   `mOnTitleChange` reports the plugin/page-group name, not a page number; **the API exposes no page
   count or page index**. Pages are Cubase's **Remote Control Editor** pages for the plugin
   (configurable there; Frequency = 28 pages × 8 = 224 params) — not derivable from DirectAccess

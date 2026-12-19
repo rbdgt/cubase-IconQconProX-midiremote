@@ -58,10 +58,10 @@ first 1.3-based feature — see **NEXT STEP (immediate)**.
   `DFC5E89D…B764`, 364 133 bytes):** Plug-In button = next occupied insert slot, Shift+Plug-In =
   previous (empty slots skipped, wrap-around both ways); banner shows the plugin name and
   ` - Insert N`; XS encoders 1–3 = On/Bypass/Edit; X encoders = plugin parameters; Channel ◀ ▶
-  page the plugin's parameter banks (clamped via `setWrapAround(false)`); with Scrub enabled (LED
+  page the parameter banks (host wraps; never `setWrapAround(false)` — bug log P5); Scrub (LED
   on) the jog wheel pages the banks and Jog/Nudge commands are disabled on that page ("Jog Wheel
   Overridden" sub page). No page counter — the API has no page count/index (bug log P1). Findings:
-  `docs/api-1.3-opportunities.md` § "Plug-In encoder page findings", bug log P1–P4.
+  `docs/api-1.3-opportunities.md` § "Plug-In encoder page findings", bug log P1–P5.
 - **Hardware-validated 2026-12-09 (Cubase 16):** v2 == original in behaviour. Sign-off in
   `docs/prox-functionality-checklist.md` §16 and `docs/prox-bug-log.md`.
 
@@ -209,7 +209,7 @@ The Plug-In encoder page round is done and merged (`feat/plugin-slot-switch`, 20
 slot stepping from the controller, banner ` - Insert N`, scrub-wheel parameter-bank paging, bank
 wrap disabled. API findings from that round: `docs/api-1.3-opportunities.md` § "Plug-In encoder page
 findings" (incl. the `accessSlotAtIndex` hazard, bug log P4 — never create/index viewers inside
-callbacks) and bug log P1–P4.
+callbacks) and bug log P1–P5.
 
 **No API 1.3 feature has been chosen yet — pick one** from the candidates below (all verified
 feasible on Cubase 16.0.5):
@@ -310,7 +310,7 @@ into `main`.
   `mOnEncoderValueTitleChange` gives `(title1, title2)` — title1 = group/plugin title, title2 =
   parameter name (`ChannelTextManager` default name builder `(t1, t2) => t2`).
   `mParameterBankZone` has no page count/index; the pages are the plugin's Remote Control Editor
-  pages (Frequency = 28). Bank wrap is disabled with `parameterBankZone.setWrapAround(false)`.
+  pages (Frequency = 28). **Never call `setWrapAround(false)`** — on Cubase 16 it switches the bank zone from the RCE pages to the raw parameter list (Frequency: 44 pages of odd parameters; bug log P5); default = wrap at the ends.
   `mJogLeftValue/mJogRightValue.mOnProcessValueChange` never fires for values the `JogWheel`
   decorator sets via `setProcessValue` — use `JogWheel.addJogCallback(cb)`. The "Jog Wheel" sub
   page area has a binding-less `Jog Wheel Overridden` sub page (switched in while the Plug-In page
