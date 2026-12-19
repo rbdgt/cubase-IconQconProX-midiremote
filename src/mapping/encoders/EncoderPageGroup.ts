@@ -31,6 +31,37 @@ export class EncoderPageGroup {
     for (const page of encoderPages) {
       page.enhanceMappingIfApplicable();
     }
+
+    // Pages with a skip condition (e.g. VST Quick Controls on non-instrument tracks) redirect to the
+    // following page in the group when the condition holds (checked from a timer callback, where
+    // DirectAccess and subpage triggers are allowed).
+    let skipCounter = 0;
+    encoderPages.forEach((encoderPage, index) => {
+      if (!encoderPage.hasSkipCondition()) {
+        return;
+      }
+      const nextPage = encoderPages[(index + 1) % encoderPages.length];
+      const originalOnActivated = encoderPage.onActivated.bind(encoderPage);
+      encoderPage.onActivated = (context: MR_ActiveDevice) => {
+        originalOnActivated(context);
+        const skipId = ++skipCounter;
+        this.dependencies.timerUtils.setTimeout(
+          context,
+          "skipPage_" + index + "_" + skipId,
+          (timeoutContext) => {
+            const mapping = this.dependencies.globalState.activeMapping.get(timeoutContext);
+            if (!mapping) {
+              return;
+            }
+            if (encoderPage.shouldSkipPage(timeoutContext, mapping)) {
+              console.log("[encoders] page skipped (page index " + index + " -> next page)");
+              nextPage.subPages.default.mAction.mActivate.trigger(mapping);
+            }
+          },
+          0.12,
+        );
+      };
+    });
   }
 
   /**

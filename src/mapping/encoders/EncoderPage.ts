@@ -81,10 +81,11 @@ export interface EncoderPageConfig {
   dynamicPageNameSourceIndex?: number;
 
   /**
-   * If true, the global LCD banner is drawn only on the main (X) unit's top screen; the extender
-   * (XS) top screen banner row is cleared (used by the track-focused views in the `"main"` layout).
+   * If provided and it returns true when this page becomes active, the encoder page group skips it
+   * and activates the following page (e.g. the VST Quick Controls page on non-instrument tracks).
+   * Evaluated from a timer callback with the active mapping (DirectAccess is allowed there).
    */
-  bannerOnMainDeviceOnly?: boolean;
+  skipWhen?: (context: MR_ActiveDevice, mapping: MR_ActiveMapping) => boolean;
 }
 
 interface SubPages {
@@ -331,12 +332,23 @@ export class EncoderPage {
     }
   }
 
+  public hasSkipCondition(): boolean {
+    return Boolean(this.config.skipWhen);
+  }
+
+  public shouldSkipPage(context: MR_ActiveDevice, mapping: MR_ActiveMapping): boolean {
+    if (!this.config.skipWhen) {
+      return false;
+    }
+    try {
+      return Boolean(this.config.skipWhen(context, mapping));
+    } catch (error) {
+      return false;
+    }
+  }
+
   public onActivated(context: MR_ActiveDevice) {
     this.isActive.set(context, true);
-    this.dependencies.globalState.bannerOnMainDeviceOnly.set(
-      context,
-      Boolean(this.config.bannerOnMainDeviceOnly),
-    );
 
     const numberOfPages = this.encoderPageGroup.numberOfPages;
     const assignment =
@@ -368,7 +380,6 @@ export class EncoderPage {
 
   public onDeactivated(context: MR_ActiveDevice) {
     this.isActive.set(context, false);
-    this.dependencies.globalState.bannerOnMainDeviceOnly.set(context, false);
   }
 
   private onSubPageActivated(flip: boolean, shift: boolean, context: MR_ActiveDevice) {

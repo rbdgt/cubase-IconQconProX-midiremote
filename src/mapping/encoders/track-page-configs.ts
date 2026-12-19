@@ -35,6 +35,10 @@ const bindParameterBankPaging = (
   encoderPage: EncoderPage,
   bankZone: MR_HostPluginParameterBankZone,
   mappingDependencies: EncoderMappingDependencies,
+  callbacks?: {
+    onPrev?: (context: MR_ActiveDevice) => void;
+    onNext?: (context: MR_ActiveDevice) => void;
+  },
 ) => {
   const { page, mainDevices, options } = mappingDependencies;
   const actions = bankZone.mAction;
@@ -44,12 +48,24 @@ const bindParameterBankPaging = (
     for (const subPage of options.mapChannelButtonsToParameterPageNavigation
       ? [subPages.default, subPages.flip]
       : [subPages.defaultShift, subPages.flipShift]) {
-      page
+      const previousBinding = page
         .makeActionBinding(channelButtons.left.mSurfaceValue, actions.mPrevBank)
         .setSubPage(subPage);
-      page
+      if (callbacks?.onPrev) {
+        const onPrev = callbacks.onPrev;
+        previousBinding.mOnValueChange = (context, _mapping, value) => {
+          if (value) onPrev(context);
+        };
+      }
+      const nextBinding = page
         .makeActionBinding(channelButtons.right.mSurfaceValue, actions.mNextBank)
         .setSubPage(subPage);
+      if (callbacks?.onNext) {
+        const onNext = callbacks.onNext;
+        nextBinding.mOnValueChange = (context, _mapping, value) => {
+          if (value) onNext(context);
+        };
+      }
     }
   }
 };
@@ -67,6 +83,107 @@ const toggleEncoderAssignment = (parameter: MR_HostValue): EncoderAssignmentConf
   displayMode: EncoderDisplayMode.Wrap,
   pushToggleParameter: parameter,
 });
+
+/** Creates an XS encoder assignment that pulses a command binding (push = next, Shift+push = prev). */
+let tabSwitchVariableCounter = 0;
+const createTabSwitch = () => {
+  let next: ((context: MR_ActiveDevice) => void) | undefined;
+  let previous: ((context: MR_ActiveDevice) => void) | undefined;
+  const assignment: EncoderAssignmentConfig = {
+    displayMode: EncoderDisplayMode.SingleDot,
+    onPush: (context) => {
+      if (next) next(context);
+    },
+    onShiftPush: (context) => {
+      if (previous) previous(context);
+    },
+  };
+  const enhance = (encoderPage: EncoderPage, dependencies: EncoderMappingDependencies) => {
+    const surface =
+      dependencies.devices.find((device) => device.surface)?.surface ??
+      dependencies.mainDevices[0]?.surface;
+    if (!surface) {
+      return;
+    }
+    const id = ++tabSwitchVariableCounter;
+    const nextVariable = surface.makeCustomValueVariable("channelSettingsNextTabTrigger" + id);
+    const previousVariable = surface.makeCustomValueVariable("channelSettingsPrevTabTrigger" + id);
+    dependencies.page.makeCommandBinding(nextVariable, "Window Zones", "Show Next Tab");
+    dependencies.page.makeCommandBinding(previousVariable, "Window Zones", "Show Previous Tab");
+
+    let pulseCounter = 0;
+    const pulse = (
+      variable: MR_SurfaceCustomValueVariable,
+      context: MR_ActiveDevice,
+      label: string,
+    ) => {
+      const pulseId = ++pulseCounter;
+      dependencies.timerUtils.setTimeout(
+        context,
+        "tabSwitch_" + id + "_" + pulseId,
+        (timeoutContext) => {
+          console.log("[tab-switch] " + label);
+          variable.setProcessValue(timeoutContext, 1);
+          dependencies.timerUtils.setTimeout(
+            timeoutContext,
+            "tabSwitchReset_" + id + "_" + pulseId,
+            (resetContext) => {
+              variable.setProcessValue(resetContext, 0);
+            },
+            0.075,
+          );
+        },
+        0,
+      );
+    };
+    next = (context) => pulse(nextVariable, context, "Show Next Tab");
+    previous = (context) => pulse(previousVariable, context, "Show Previous Tab");
+  };
+  return { assignment, enhance };
+};
+
+/** Pads an extender assignment list to 8 slots (undefined entries stay empty). */
+const padExtender = (
+  assignments: Array<EncoderAssignmentConfig | undefined>,
+): Array<EncoderAssignmentConfig | undefined> => {
+  const padded = assignments.slice(0, 8);
+  while (padded.length < 8) {
+    padded.push(undefined);
+  }
+  return padded;
+};
+
+/**
+ * Probes whether the selected track has an instrument plugin via DirectAccess on the instrument
+ * plugin slot. Returns undefined when the probe fails (callers keep the page in that case).
+ */
+const detectInstrumentPlugin = (
+  page: MR_FactoryMappingPage,
+  mapping: MR_ActiveMapping,
+): boolean | undefined => {
+  try {
+    const da = page.mHostAccess.makeDirectAccess(
+      page.mHostAccess.mTrackSelection.mMixerChannel.mInstrumentPluginSlot,
+    );
+    da.activate(mapping);
+    const baseId = da.getBaseObjectID(mapping);
+    const params = da.getNumberOfParameters(mapping, baseId);
+    const children = da.getNumberOfChildObjects(mapping, baseId);
+    const title = String(da.getObjectTitle(mapping, baseId) || "");
+    console.log(
+      "[instrument-view] instrument slot probe: params=" +
+        params +
+        " children=" +
+        children +
+        " title=" +
+        JSON.stringify(title),
+    );
+    return params > 0 || children > 0;
+  } catch (error) {
+    console.log("[instrument-view] instrument slot probe failed: " + error);
+    return undefined;
+  }
+};
 
 // ---------------------------------------------------------------------------------------------
 // Equalizer (EQ group)
@@ -128,7 +245,6 @@ export const eqPages = (
   const mChannelEQ = hostAccess.mTrackSelection.mMixerChannel.mChannelEQ;
   const bands = [mChannelEQ.mBand1, mChannelEQ.mBand2, mChannelEQ.mBand3, mChannelEQ.mBand4];
   const allParameters = bands.flatMap((_, bandIndex) => eqBandAssignments(hostAccess, bandIndex));
-  const extender = bands.map((band) => toggleEncoderAssignment(band.mOn));
   const mode = resolveParameterSlots(options, EQ_PARAMETER_SLOTS);
 
   if (mode === "all") {
@@ -136,7 +252,7 @@ export const eqPages = (
       {
         name: "Equalizer",
         assignments: buildTrackPageAssignments(
-          { parameters: allParameters, extender },
+          { parameters: allParameters, extender: bands.map((band) => toggleEncoderAssignment(band.mOn)) },
           "all",
           options,
         ),
@@ -145,13 +261,20 @@ export const eqPages = (
     ];
   }
 
+  const bandToggles = bands.map((band) => toggleEncoderAssignment(band.mOn));
   const chunks = chunkEncoders(allParameters, 8);
-  return chunks.map((parameters, index) => ({
-    name: chunks.length > 1 ? `Equalizer ${index + 1}` : "Equalizer",
-    assignments: buildTrackPageAssignments({ parameters, extender }, "main", options),
-    areAssignmentsChannelRelated: false,
-    bannerOnMainDeviceOnly: true,
-  }));
+  return chunks.map((parameters, index) => {
+    const tabSwitch = createTabSwitch();
+    const extender = padExtender([...bandToggles, undefined, undefined, undefined, tabSwitch.assignment]);
+    return {
+      name: chunks.length > 1 ? `Equalizer ${index + 1}` : "Equalizer",
+      assignments: buildTrackPageAssignments({ parameters, extender }, "main", options),
+      areAssignmentsChannelRelated: false,
+      enhanceMapping(encoderPage, _pageGroup, mappingDependencies) {
+        tabSwitch.enhance(encoderPage, mappingDependencies);
+      },
+    };
+  });
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -218,7 +341,6 @@ export const sendsPages = (
         options,
       ),
       areAssignmentsChannelRelated: false,
-      bannerOnMainDeviceOnly: true,
     },
     {
       name: "Sends 2",
@@ -228,7 +350,47 @@ export const sendsPages = (
         options,
       ),
       areAssignmentsChannelRelated: false,
-      bannerOnMainDeviceOnly: true,
+    },
+  ];
+};
+
+// ---------------------------------------------------------------------------------------------
+// Cues (Send group) — all cue sends of the selected channel, Sends-style
+// ---------------------------------------------------------------------------------------------
+
+/** Default layout of the Cues view (`"main"` = cue send levels on X, On toggles on XS; `"all"` = 16 slots). */
+const CUES_PARAMETER_SLOTS: ParameterSlotsLayout = "main";
+
+export const cuesPages = (
+  hostAccess: MR_HostAccess,
+  options?: McuSurfaceOptions,
+): EncoderPageConfig[] => {
+  const mCueSends = hostAccess.mTrackSelection.mMixerChannel.mCueSends;
+  const cueCount = Math.min(8, mDefaults.getMaxControlRoomCueChannels());
+  const levelAssignments = createElements<EncoderAssignmentConfig>(cueCount, (slotIndex) => {
+    const cueSlot = mCueSends.getByIndex(slotIndex);
+    return {
+      encoderParameter: cueSlot.mLevel,
+      encoderParameterNameBuilder: (title1) => title1 || `Cue ${slotIndex + 1}`,
+      displayMode: EncoderDisplayMode.Wrap,
+      encoderParameterDefault: 0.7890865802764893,
+      pushToggleParameter: cueSlot.mOn,
+    };
+  });
+  const onToggles = createElements<EncoderAssignmentConfig>(cueCount, (slotIndex) =>
+    toggleEncoderAssignment(mCueSends.getByIndex(slotIndex).mOn),
+  );
+  const mode = resolveParameterSlots(options, CUES_PARAMETER_SLOTS);
+
+  return [
+    {
+      name: "Cues",
+      assignments: buildTrackPageAssignments(
+        { parameters: levelAssignments, extender: onToggles },
+        mode,
+        options,
+      ),
+      areAssignmentsChannelRelated: false,
     },
   ];
 };
@@ -247,11 +409,21 @@ export const vstQuickControlsPage = (
   const slot = hostAccess.mTrackSelection.mMixerChannel.mInstrumentPluginSlot;
   const bankZone = slot.mParameterBankZone;
   const mode = resolveParameterSlots(options, VST_QUICK_CONTROLS_PARAMETER_SLOTS);
-  const extender: EncoderAssignmentConfig[] = [
-    toggleEncoderAssignment(slot.mOn),
-    toggleEncoderAssignment(slot.mBypass),
-    toggleEncoderAssignment(slot.mEdit),
-  ];
+  const tabSwitch = createTabSwitch();
+  const extender =
+    mode === "main"
+      ? padExtender([
+          toggleEncoderAssignment(slot.mOn),
+          toggleEncoderAssignment(slot.mBypass),
+          toggleEncoderAssignment(slot.mEdit),
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          tabSwitch.assignment,
+        ])
+      : undefined;
+  let trackPage: MR_FactoryMappingPage | undefined;
 
   return {
     name: "VST Quick Controls",
@@ -270,11 +442,75 @@ export const vstQuickControlsPage = (
       options,
     ),
     areAssignmentsChannelRelated: false,
-    bannerOnMainDeviceOnly: mode === "main",
-    enhanceMapping(encoderPage, _pageGroup, mappingDependencies) {
-      if (mode === "main") {
-        bindParameterBankPaging(encoderPage, bankZone, mappingDependencies);
+    // On non-instrument tracks the instrument plugin slot is empty: skip this page (lands on Gate).
+    skipWhen: (_context, mapping) => {
+      if (mode !== "main" || !trackPage) {
+        return false;
       }
+      return detectInstrumentPlugin(trackPage, mapping) === false;
+    },
+    enhanceMapping(encoderPage, _pageGroup, mappingDependencies) {
+      const { page, globalState, timerUtils } = mappingDependencies;
+      trackPage = page;
+      if (mode !== "main") {
+        return;
+      }
+      tabSwitch.enhance(encoderPage, mappingDependencies);
+
+      // Banner suffix reflects the parameter-bank page: first page = VST QC, following = VST
+      // parameters. No bank-index API exists, so the index is tracked from our own Channel ◀ ▶
+      // bindings after resetting the bank on entering the view.
+      let bankPageIndex = 0;
+      const updateSuffix = (context: MR_ActiveDevice) => {
+        globalState.activeEncoderPageBannerSuffix.set(
+          context,
+          bankPageIndex === 0 ? " - VST QC" : " - VST parameters",
+        );
+      };
+      bindParameterBankPaging(encoderPage, bankZone, mappingDependencies, {
+        onPrev: (context) => {
+          bankPageIndex--;
+          updateSuffix(context);
+        },
+        onNext: (context) => {
+          bankPageIndex++;
+          updateSuffix(context);
+        },
+      });
+      bankZone.mOnTitleChange = (_context, _mapping, title) => {
+        console.log("[instrument-view] bank title=" + JSON.stringify(title));
+      };
+
+      let activationCounter = 0;
+      const originalOnActivated = encoderPage.onActivated.bind(encoderPage);
+      encoderPage.onActivated = (context: MR_ActiveDevice) => {
+        originalOnActivated(context);
+        const activationId = ++activationCounter;
+        timerUtils.setTimeout(
+          context,
+          "vstQcEnter_" + activationId,
+          (timeoutContext) => {
+            const mapping = globalState.activeMapping.get(timeoutContext);
+            if (!mapping) {
+              return;
+            }
+            const hasInstrument = detectInstrumentPlugin(page, mapping);
+            if (hasInstrument === false) {
+              // Non-instrument track: the page-skip logic redirects to Gate.
+              return;
+            }
+            bankPageIndex = 0;
+            bankZone.mAction.mResetBank.trigger(mapping);
+            updateSuffix(timeoutContext);
+          },
+          0.15,
+        );
+      };
+      const originalOnDeactivated = encoderPage.onDeactivated.bind(encoderPage);
+      encoderPage.onDeactivated = (context: MR_ActiveDevice) => {
+        originalOnDeactivated(context);
+        globalState.activeEncoderPageBannerSuffix.set(context, "");
+      };
     },
   };
 };
@@ -313,20 +549,33 @@ export const stripEffectPages = (
   return stripEffectViews.map(({ name, type }) => {
     const stripEffect = stripEffects[type];
     const bankZone = stripEffect.mParameterBankZone;
+    const tabSwitch = createTabSwitch();
     const parameters = createElements<EncoderAssignmentConfig>(8, () => ({
       encoderParameter: bankZone.makeParameterValue(),
       displayMode: EncoderDisplayMode.SingleDot,
       onPush: invertEncoderValueIfOneOrZero,
     }));
-    const extender: EncoderAssignmentConfig[] = [toggleEncoderAssignment(stripEffect.mBypass)];
+    const extender =
+      mode === "main"
+        ? padExtender([
+            toggleEncoderAssignment(stripEffect.mBypass),
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            tabSwitch.assignment,
+          ])
+        : undefined;
 
     return {
       name,
       assignments: buildTrackPageAssignments({ parameters, extender }, mode, options),
       areAssignmentsChannelRelated: false,
-      bannerOnMainDeviceOnly: mode === "main",
-      enhanceMapping(encoderPage: EncoderPage, _pageGroup: any, mappingDependencies: any) {
+      enhanceMapping(encoderPage, _pageGroup, mappingDependencies) {
         if (mode === "main") {
+          tabSwitch.enhance(encoderPage, mappingDependencies);
           bindParameterBankPaging(encoderPage, bankZone, mappingDependencies);
         }
       },
@@ -356,6 +605,7 @@ const makeQuickControlsPage = (
 ): EncoderPageConfig => {
   const quickControls = hostAccess.mTrackSelection.mMixerChannel.mQuickControls;
   const slotInfos: Array<QuickControlSlotInfo | undefined> = [];
+  const tabSwitch = createTabSwitch();
   const parameterSlots = createElements<EncoderAssignmentConfig>(
     mode === "all" ? 16 : 8,
     (slotIndex) => {
@@ -372,14 +622,33 @@ const makeQuickControlsPage = (
       };
     },
   );
+  const extender =
+    mode === "main"
+      ? padExtender([
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          tabSwitch.assignment,
+        ])
+      : undefined;
 
   return {
     name: pageName,
-    assignments: buildTrackPageAssignments({ parameters: parameterSlots }, mode, options),
+    assignments: buildTrackPageAssignments(
+      { parameters: parameterSlots, extender },
+      mode,
+      options,
+    ),
     areAssignmentsChannelRelated: false,
-    bannerOnMainDeviceOnly: mode === "main",
 
     enhanceMapping(encoderPage, _pageGroup, mappingDependencies) {
+      if (mode === "main") {
+        tabSwitch.enhance(encoderPage, mappingDependencies);
+      }
       const { page, globalState, timerUtils, channelElements, channelTextManagers } =
         mappingDependencies;
       const channelCount = channelElements.length;
@@ -530,11 +799,79 @@ export const quickControlsPages = (
   options?: McuSurfaceOptions,
 ): EncoderPageConfig[] => {
   const mode = resolveParameterSlots(options, QUICK_CONTROLS_PARAMETER_SLOTS);
-  if (mode === "all") {
-    return [makeQuickControlsPage(hostAccess, options, "all", "Quick Controls", 0)];
-  }
-  return [
-    makeQuickControlsPage(hostAccess, options, "main", "Quick Controls 1", 0),
-    makeQuickControlsPage(hostAccess, options, "main", "Quick Controls 2", 8),
+  // A track has only 8 Quick Controls, so there is a single Quick Controls page in both layouts.
+  return [makeQuickControlsPage(hostAccess, options, mode, "Quick Controls", 0)];
+};
+
+// ---------------------------------------------------------------------------------------------
+// Track Channel page (Track group, second page) — selected-track input controls
+// ---------------------------------------------------------------------------------------------
+
+/** Default layout of the Channel page (`"main"` = 5 controls on X; `"all"` = 16 slots). */
+const TRACK_CHANNEL_PARAMETER_SLOTS: ParameterSlotsLayout = "main";
+
+export const trackChannelPage = (
+  hostAccess: MR_HostAccess,
+  options?: McuSurfaceOptions,
+): EncoderPageConfig => {
+  const channel = hostAccess.mTrackSelection.mMixerChannel;
+  const tabSwitch = createTabSwitch();
+  const parameters: EncoderAssignmentConfig[] = [
+    {
+      displayMode: EncoderDisplayMode.Wrap,
+      encoderParameter: channel.mValue.mMonitorEnable,
+      encoderParameterDefault: 0,
+      pushToggleParameter: channel.mValue.mMonitorEnable,
+    },
+    {
+      displayMode: EncoderDisplayMode.BoostOrCut,
+      encoderParameter: channel.mPreFilter.mGain,
+      encoderParameterDefault: 0.5,
+    },
+    {
+      displayMode: EncoderDisplayMode.Wrap,
+      encoderParameter: channel.mPreFilter.mPhaseSwitch,
+      encoderParameterDefault: 0,
+      pushToggleParameter: channel.mPreFilter.mPhaseSwitch,
+    },
+    {
+      displayMode: EncoderDisplayMode.Wrap,
+      encoderParameter: channel.mPreFilter.mLowCutFreq,
+      encoderParameterDefault: 0,
+      pushToggleParameter: channel.mPreFilter.mLowCutOn,
+      pushToggleParameterPrefix: "LC ",
+    },
+    {
+      displayMode: EncoderDisplayMode.Wrap,
+      encoderParameter: channel.mPreFilter.mHighCutFreq,
+      encoderParameterDefault: 1,
+      pushToggleParameter: channel.mPreFilter.mHighCutOn,
+      pushToggleParameterPrefix: "HC ",
+    },
   ];
+  const mode = resolveParameterSlots(options, TRACK_CHANNEL_PARAMETER_SLOTS);
+  const extender =
+    mode === "main"
+      ? padExtender([
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          tabSwitch.assignment,
+        ])
+      : undefined;
+
+  return {
+    name: "Channel",
+    assignments: buildTrackPageAssignments({ parameters, extender }, mode, options),
+    areAssignmentsChannelRelated: false,
+    enhanceMapping(encoderPage, _pageGroup, mappingDependencies) {
+      if (mode === "main") {
+        tabSwitch.enhance(encoderPage, mappingDependencies);
+      }
+    },
+  };
 };

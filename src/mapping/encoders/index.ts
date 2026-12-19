@@ -1,10 +1,12 @@
 import { EncoderMapper, EncoderMappingConfig } from "./EncoderMapper";
 import * as pageConfigs from "./page-configs";
 import {
+  cuesPages,
   eqPages,
   quickControlsPages,
   sendsPages,
   stripEffectPages,
+  trackChannelPage,
   vstQuickControlsPage,
 } from "./track-page-configs";
 import { Device, MainDevice } from "/devices";
@@ -44,17 +46,13 @@ export function bindEncoders(
       pages: [pageConfigs.pan(options.resetPanOnEncoderPush)],
     },
 
-    // Track (the DirectAccess-filtered Quick Controls page is the first page, so pressing the
-    // Track / "Page Up" button activates it)
+    // Track: page 1 = Quick Controls (direct-access filtered), page 2 = selected-track Channel
+    // input controls (Monitor, Input Gain, Input Phase, Low Cut Freq, High Cut Freq).
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).track,
       pages: [
         ...quickControlsPages(hostAccess, options),
-        pageConfigs.monitor,
-        pageConfigs.inputGain,
-        pageConfigs.inputPhase,
-        pageConfigs.lowCut,
-        pageConfigs.highCut,
+        trackChannelPage(hostAccess, options),
       ],
     },
 
@@ -64,10 +62,10 @@ export function bindEncoders(
       pages: eqPages(hostAccess, options),
     },
 
-    // Send
+    // Send: Sends 1 (levels) / Sends 2 (pre/post) / Cues (all cue sends of the selected channel)
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).send,
-      pages: [...sendsPages(hostAccess, options), ...pageConfigs.allAvailableCuePages],
+      pages: [...sendsPages(hostAccess, options), ...cuesPages(hostAccess, options)],
     },
 
     // Plug-In
