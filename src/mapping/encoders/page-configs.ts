@@ -353,21 +353,7 @@ export const focusedInsertEffect = (
       let currentSlotTitle = "";
       let lastMapping: MR_ActiveMapping | undefined;
       let pageActivatedAt = 0;
-      let currentBank = 1;
-      // Number of parameter banks of the current plugin; 0 = not learned yet.
-      let currentBankCount = 0;
-      // Titles & normalized values of the 8 main-unit encoders form the page content signature
-      // used to detect bank wrap/clamp; firstPageSig is the signature of the first parameter bank.
-      const mainTitles: string[] = [];
-      const mainEncoders: MR_SurfaceValue[] = [];
-      let firstPageSig: string | null = null;
-      let pendingBankCheck: {
-        previousBank: number;
-        delta: number;
-        sigBefore: string;
-        retried: boolean;
-      } | null = null;
-      // True while the Scrub mode is enabled (Scrub button LED on); gates the widget paging.
+      // True while the Scrub mode is enabled (Scrub button LED on); gates the wheel paging.
       let scrubModeEnabled = false;
       let isJogOverrideActive = false;
       // Switches the "Jog Wheel" sub page area to its binding-less override sub page while the
@@ -401,24 +387,6 @@ export const focusedInsertEffect = (
           console.log("[plugin-page] jog override error: " + String(error));
         }
       };
-      const pageSignature = (context: MR_ActiveDevice) => {
-        const parts: string[] = [];
-        for (let i = 0; i < 8; i++) {
-          const surfaceValue = mainEncoders[i];
-          let value = "";
-          if (surfaceValue) {
-            try {
-              value = String(Math.round(surfaceValue.getProcessValue(context) * 1000));
-            } catch (error) {
-              value = "?";
-            }
-          }
-          parts.push((mainTitles[i] || "") + "@" + value);
-        }
-        return parts.join("|");
-      };
-      const isNonEmptySignature = (signature: string) => signature.replace(/[|@]/g, "") !== "";
-
       // Dedicated sub page area gating the jog-wheel parameter-bank paging on the Plug-In page:
       // active only while the page is active AND the Scrub mode is enabled.
       const wheelPagingArea = page.makeSubPageArea("Plugin Wheel Paging");
@@ -441,242 +409,8 @@ export const focusedInsertEffect = (
         }
       };
 
-      const pageTitles = () => {
-        const titles: string[] = [];
-        for (let i = 0; i < 8; i++) {
-          titles.push(mainTitles[i] || "");
-        }
-        return titles;
-      };
-
-      // TEMP probe: dumps the DirectAccess parameter list (titles + automatable flag, `*` =
-      // automatable) of the slot matching the current slot title.
-      const logSlotParameters = (mapping: MR_ActiveMapping) => {
-        try {
-          const da = page.mHostAccess.makeDirectAccess(
-            page.mHostAccess.mTrackSelection.mMixerChannel,
-          );
-          da.activate(mapping);
-          const base = da.getBaseObjectID(mapping);
-          const childCount = da.getNumberOfChildObjects(mapping, base);
-          let insertsId: number | undefined;
-          for (let i = 0; i < childCount; i++) {
-            const id = da.getChildObjectID(mapping, base, i);
-            if (da.getObjectTypeName(mapping, id) === "Inserts") {
-              insertsId = id;
-              break;
-            }
-          }
-          if (typeof insertsId !== "number") {
-            return;
-          }
-          const slotCount = da.getNumberOfChildObjects(mapping, insertsId);
-          for (let s = 0; s < slotCount; s++) {
-            const sid = da.getChildObjectID(mapping, insertsId, s);
-            if (da.getObjectTitle(mapping, sid) !== currentSlotTitle) {
-              continue;
-            }
-            if (da.getNumberOfChildObjects(mapping, sid) <= 0) {
-              return;
-            }
-            const childId = da.getChildObjectID(mapping, sid, 0);
-            const paramCount = da.getNumberOfParameters(mapping, childId);
-            let automatableCount = 0;
-            let line = "";
-            let lineStart = 0;
-            for (let p = 0; p < paramCount; p++) {
-              let entry = "?";
-              try {
-                const tag = da.getParameterTagByIndex(mapping, childId, p);
-                const title = da.getParameterTitle(mapping, childId, tag, 40);
-                const automatable = da.isParameterAutomatable(mapping, childId, tag);
-                if (automatable) {
-                  automatableCount++;
-                }
-                entry = JSON.stringify(title) + (automatable ? "*" : "");
-              } catch (error) {
-                entry = "?";
-              }
-              line += (p > lineStart ? "," : "") + entry;
-              if ((p + 1) % 16 === 0 || p === paramCount - 1) {
-                console.log("[plugin-page] DA params " + lineStart + "-" + p + ": " + line);
-                lineStart = p + 1;
-                line = "";
-              }
-            }
-            console.log(
-              "[plugin-page] DA params slot=" +
-                JSON.stringify(currentSlotTitle) +
-                " count=" +
-                paramCount +
-                " automatable=" +
-                automatableCount,
-            );
-            return;
-          }
-        } catch (error) {
-          console.log("[plugin-page] DA params error: " + String(error));
-        }
-      };
-
-      // Auto-discovers the number of parameter banks of the current plugin. The parameter bank
-      // zone actions can be triggered programmatically (verified on hardware): reset to the first
-      // bank, then step through all banks with mNextBank until the page content signature (the
-      // parameter names + values of the 8 main encoders) returns to the first page, count the
-      // steps and reset to page 1 again. Each step polls until the content changed (about one
-      // timer tick), so the walk takes only as long as the host needs to update the parameters.
-      // Discovered counts are cached per plugin name for the rest of the session.
-      const MAX_DISCOVERY_STEPS = 64;
-      let discoveryToken = 0;
-      let discoveryRunning = false;
-      const knownBankCounts: Record<string, number> = {};
-      const discoverBankCount = (context: MR_ActiveDevice, mapping: MR_ActiveMapping) => {
-        const token = ++discoveryToken;
-        discoveryRunning = true;
-        console.log("[plugin-page] discovery start (slot=" + JSON.stringify(currentSlotTitle) + ")");
-        try {
-          actions.mResetBank.trigger(mapping);
-        } catch (error) {
-          console.log("[plugin-page] discovery reset error: " + String(error));
-        }
-        timerUtils.setTimeout(
-          context,
-          "pluginBankDiscoverReset0",
-          (c0) => {
-            if (token !== discoveryToken || !encoderPage.isActive.get(c0)) {
-              return;
-            }
-            const firstSig = pageSignature(c0);
-            console.log("[plugin-page] discovery firstSig=" + JSON.stringify(firstSig));
-
-            const cancelled = (ctx: MR_ActiveDevice) => {
-              if (token !== discoveryToken || !encoderPage.isActive.get(ctx)) {
-                discoveryRunning = false;
-                console.log("[plugin-page] discovery cancelled");
-                return true;
-              }
-              return false;
-            };
-
-            const finish = (pageCount: number, ctx: MR_ActiveDevice) => {
-              currentBankCount = Math.max(1, pageCount);
-              currentBank = 1;
-              if (currentPluginName) {
-                knownBankCounts[currentPluginName] = currentBankCount;
-              }
-              console.log(
-                "[plugin-page] discovery done: pages=" +
-                  currentBankCount +
-                  " (plugin=" +
-                  JSON.stringify(currentPluginName) +
-                  ")",
-              );
-              try {
-                actions.mResetBank.trigger(mapping);
-              } catch (error) {
-                console.log("[plugin-page] discovery reset error: " + String(error));
-              }
-              timerUtils.setTimeout(
-                ctx,
-                "pluginBankDiscoverFinalReset",
-                (c2) => {
-                  discoveryRunning = false;
-                  console.log(
-                    "[plugin-page] discovery reset sig ok=" +
-                      (pageSignature(c2) === firstSig) +
-                      " bank=" +
-                      currentBank +
-                      "/" +
-                      currentBankCount,
-                  );
-                  if (encoderPage.isActive.get(c2)) {
-                    setBannerState(c2);
-                  }
-                },
-                0.5,
-              );
-            };
-
-            const poll = (ctx: MR_ActiveDevice, k: number, prevSig: string, attempt: number) => {
-              timerUtils.setTimeout(
-                ctx,
-                "pluginBankDiscover" + k + "_" + attempt,
-                (c1) => {
-                  if (cancelled(c1)) {
-                    return;
-                  }
-                  const sig = pageSignature(c1);
-                  if (sig !== prevSig) {
-                    if (sig === firstSig) {
-                      // Wrapped around to the first page after k steps: k pages in total.
-                      finish(k, c1);
-                      return;
-                    }
-                    if (k >= MAX_DISCOVERY_STEPS) {
-                      discoveryRunning = false;
-                      console.log("[plugin-page] discovery aborted (max steps)");
-                      return;
-                    }
-                    triggerNextStep(c1, k + 1, sig);
-                    return;
-                  }
-                  if (attempt >= 8) {
-                    // Content did not change within ~0.8 s: the host clamped after k - 1 pages.
-                    finish(Math.max(1, k - 1), c1);
-                    return;
-                  }
-                  poll(c1, k, prevSig, attempt + 1);
-                },
-                0.1,
-              );
-            };
-
-            const triggerNextStep = (ctx: MR_ActiveDevice, k: number, prevSig: string) => {
-              if (cancelled(ctx)) {
-                return;
-              }
-              try {
-                actions.mNextBank.trigger(mapping);
-              } catch (error) {
-                console.log("[plugin-page] discovery trigger error: " + String(error));
-              }
-              poll(ctx, k, prevSig, 0);
-            };
-
-            triggerNextStep(c0, 1, firstSig);
-          },
-          0.5,
-        );
-      };
-
-      // Restarts the bank-count discovery after a quiet period (used when the user pages manually
-      // while a discovery is running - that would corrupt the discovered count).
-      const deferDiscovery = (context: MR_ActiveDevice) => {
-        timerUtils.setTimeout(
-          context,
-          "pluginBankDiscoverDefer",
-          (timeoutContext) => {
-            if (
-              encoderPage.isActive.get(timeoutContext) &&
-              currentBankCount <= 0 &&
-              !discoveryRunning &&
-              lastMapping
-            ) {
-              discoverBankCount(timeoutContext, lastMapping);
-            }
-          },
-          3.0,
-        );
-      };
-
       const setBannerState = (context: MR_ActiveDevice) => {
-        const pageSuffix =
-          currentBankCount > 1
-            ? " - " + currentBank + "/" + currentBankCount
-            : currentBank > 1
-              ? " - " + currentBank
-              : "";
-        const suffix = currentSlotTitle ? " - Insert " + currentSlotTitle + pageSuffix : "";
+        const suffix = currentSlotTitle ? " - Insert " + currentSlotTitle : "";
         globalState.activeEncoderPageBannerSuffix.set(context, suffix);
         const sanitized = (currentPluginName || "Plugin").replace(/[^\x00-\x7F]/g, "");
         console.log(
@@ -762,24 +496,11 @@ export const focusedInsertEffect = (
       // TEMPORARY diagnostics (plugin-page): learn what the viewer callbacks provide.
       insertEffectsViewer.mOnTitleChange = (context, mapping, title) => {
         lastMapping = mapping;
-        const newTitle = title || "";
-        const slotChanged = newTitle !== currentSlotTitle;
-        currentSlotTitle = newTitle;
+        currentSlotTitle = title || "";
         console.log("[plugin-page] viewer title: " + JSON.stringify(title));
-        if (slotChanged) {
-          discoveryToken++; // cancel a running discovery
-          discoveryRunning = false;
-          currentBank = 1;
-          currentBankCount = 0;
-          firstPageSig = null;
-          pendingBankCheck = null;
-        }
         if (encoderPage.isActive.get(context)) {
           if (!isJogOverrideActive) {
             applyJogOverride(mapping);
-          }
-          if (slotChanged && !discoveryRunning) {
-            discoverBankCount(context, mapping);
           }
           setBannerState(context);
         }
@@ -793,9 +514,7 @@ export const focusedInsertEffect = (
         formatVersion,
       ) => {
         lastMapping = mapping;
-        const newPluginName = pluginName || "";
-        const pluginChanged = newPluginName !== currentPluginName;
-        currentPluginName = newPluginName;
+        currentPluginName = pluginName || "";
         console.log(
           "[plugin-page] plugin identity: " +
             JSON.stringify(pluginName) +
@@ -806,62 +525,10 @@ export const focusedInsertEffect = (
             " format=" +
             JSON.stringify(formatVersion),
         );
-        if (pluginChanged) {
-          discoveryToken++; // cancel a running discovery
-          discoveryRunning = false;
-          currentBank = 1;
-          firstPageSig = null;
-          pendingBankCheck = null;
-          const known = newPluginName ? knownBankCounts[newPluginName] : undefined;
-          if (typeof known === "number") {
-            currentBankCount = known;
-            console.log("[plugin-page] known plugin -> pages=" + known);
-          } else {
-            currentBankCount = 0;
-            if (encoderPage.isActive.get(context)) {
-              discoverBankCount(context, mapping);
-            }
-          }
-        }
         if (encoderPage.isActive.get(context)) {
           setBannerState(context);
         }
       };
-
-      // Track the titles of the 8 main-unit encoders: together with their values they form the
-      // page content signature used to detect bank wrap/clamp. Pure JS in the callback.
-      let mainChannelCount = 0;
-      for (let i = 0; i < mappingDependencies.channelElements.length && mainChannelCount < 8; i++) {
-        if (isExtenderChannel(i)) {
-          continue;
-        }
-        const mainIndex = mainChannelCount;
-        mainChannelCount++;
-        const pluginEncoder = mappingDependencies.channelElements[i].encoder;
-        mainEncoders[mainIndex] = pluginEncoder.mEncoderValue;
-        pluginEncoder.mOnEncoderValueTitleChange.addCallback((context, title1, title2) => {
-          // title1 is the group/plugin title, title2 is the parameter name (see the default
-          // parameter name builder in ChannelTextManager).
-          const parameterName = title2 || "";
-          if (parameterName !== (mainTitles[mainIndex] || "")) {
-            console.log(
-              "[plugin-page] encTitle[" +
-                mainIndex +
-                "]: t1=" +
-                JSON.stringify(title1) +
-                " t2=" +
-                JSON.stringify(parameterName),
-            );
-            mainTitles[mainIndex] = parameterName;
-          }
-          if (currentBank === 1 && encoderPage.isActive.get(context)) {
-            const signature = pageSignature(context);
-            if (isNonEmptySignature(signature)) {
-              firstPageSig = signature;
-            }
-          }
-        });
-      }
 
       // Plug-In button: switch to the next insert slot (plugin) of the selected track.
       // Shift + Plug-In: switch to the previous insert slot. The viewer does not wrap on its own,
@@ -1033,135 +700,6 @@ export const focusedInsertEffect = (
             .setSubPage(subPage);
         }
 
-        // Track the parameter bank page for the " - N/M" banner suffix. No host calls here: the
-        // page count is learned from the page content signature (see checkPendingBank). The host
-        // wraps around in both directions (next on the last page -> 1, prev on page 1 -> last).
-        const checkPendingBank = (context: MR_ActiveDevice) => {
-          const check = pendingBankCheck;
-          if (!check) {
-            return;
-          }
-          const sigAfter = pageSignature(context);
-          const changed = sigAfter !== check.sigBefore;
-          console.log(
-            "[plugin-page] bank check: dir=" +
-              (check.delta < 0 ? "prev" : "next") +
-              " changed=" +
-              changed +
-              " prev=" +
-              check.previousBank +
-              " now=" +
-              currentBank +
-              "/" +
-              currentBankCount +
-              " sigBefore=" +
-              JSON.stringify(check.sigBefore) +
-              " sigAfter=" +
-              JSON.stringify(sigAfter) +
-              " firstSig=" +
-              JSON.stringify(firstPageSig),
-          );
-          if (!changed && !check.retried) {
-            // The host may update the parameter values asynchronously - re-check once more.
-            check.retried = true;
-            console.log("[plugin-page] bank check: no change yet -> retry");
-            timerUtils.setTimeout(
-              context,
-              "pluginSlotBankCheck",
-              (timeoutContext) => checkPendingBank(timeoutContext),
-              0.4,
-            );
-            return;
-          }
-          pendingBankCheck = null;
-          if (check.delta < 0) {
-            if (!changed) {
-              // The host clamps at the first page.
-              currentBank = check.previousBank;
-            } else if (check.previousBank === 1 && currentBankCount > 1) {
-              // The host wrapped around to the last page.
-              currentBank = currentBankCount;
-            }
-          } else if (!changed) {
-            // The host clamps at the last page: the previous bank was the last one.
-            currentBankCount = Math.max(1, check.previousBank);
-            currentBank = currentBankCount;
-          } else if (
-            firstPageSig !== null &&
-            sigAfter === firstPageSig &&
-            check.previousBank > 1
-          ) {
-            // The host wrapped around to the first page: the previous bank was the last one.
-            currentBankCount = check.previousBank;
-            currentBank = 1;
-          }
-          if (currentBank === 1 && isNonEmptySignature(sigAfter)) {
-            firstPageSig = sigAfter;
-          }
-          setBannerState(context);
-        };
-
-        const updateBank = (context: MR_ActiveDevice, delta: number) => {
-          if (!encoderPage.isActive.get(context)) {
-            return;
-          }
-          const shift = Boolean(globalState.isShiftModeActive.get(context));
-          const channelButtonsPageBanks = mappingDependencies.options
-            .mapChannelButtonsToParameterPageNavigation
-            ? !shift
-            : shift;
-          if (!channelButtonsPageBanks) {
-            return;
-          }
-          if (discoveryRunning) {
-            // A manual page step while the bank-count discovery walks the banks would corrupt the
-            // discovered maximum: cancel it and restart after a quiet period.
-            discoveryToken++;
-            discoveryRunning = false;
-            currentBankCount = 0;
-            console.log("[plugin-page] discovery interrupted by user - restart deferred");
-            deferDiscovery(context);
-          }
-          const previousBank = currentBank;
-          const sigBefore = pageSignature(context);
-          if (previousBank === 1 && isNonEmptySignature(sigBefore)) {
-            firstPageSig = sigBefore;
-          }
-          if (delta > 0) {
-            currentBank =
-              currentBankCount > 0 && currentBank >= currentBankCount ? 1 : currentBank + 1;
-          } else {
-            currentBank =
-              currentBank <= 1 ? (currentBankCount > 1 ? currentBankCount : 1) : currentBank - 1;
-          }
-          pendingBankCheck = {
-            previousBank: previousBank,
-            delta: delta,
-            sigBefore: sigBefore,
-            retried: false,
-          };
-          console.log(
-            "[plugin-page] bank " +
-              (delta < 0 ? "prev" : "next") +
-              ": " +
-              previousBank +
-              " -> " +
-              currentBank +
-              " (count=" +
-              currentBankCount +
-              ")",
-          );
-          setBannerState(context);
-          timerUtils.setTimeout(
-            context,
-            "pluginSlotBankCheck",
-            (timeoutContext) => checkPendingBank(timeoutContext),
-            0.45,
-          );
-        };
-        channelButtons.left.addPressCallback((context) => updateBank(context, -1));
-        channelButtons.right.addPressCallback((context) => updateBank(context, +1));
-
         if (device === mainDevices[0]) {
           // Scrub wheel: while the Plug-In page is active AND the Scrub mode is enabled, the
           // wheel pages through the plugin's parameter banks. The host action is driven by the
@@ -1188,7 +726,6 @@ export const focusedInsertEffect = (
               return;
             }
             console.log("[plugin-page] jog " + (integerDifference < 0 ? "left" : "right"));
-            updateBank(context, integerDifference < 0 ? -1 : +1);
           });
         }
       }
@@ -1232,9 +769,6 @@ export const focusedInsertEffect = (
         if (lastMapping) {
           applyJogOverride(lastMapping);
           setWheelPaging(lastMapping, scrubModeEnabled);
-          if (currentBankCount <= 0 && !discoveryRunning) {
-            discoverBankCount(context, lastMapping);
-          }
         }
         setBannerState(context);
       };
@@ -1242,8 +776,6 @@ export const focusedInsertEffect = (
       const originalOnDeactivated = encoderPage.onDeactivated.bind(encoderPage);
       encoderPage.onDeactivated = (context: MR_ActiveDevice) => {
         console.log("[plugin-page] onDeactivated -> channel LEDs off");
-        discoveryToken++; // cancel a running bank-count discovery
-        discoveryRunning = false;
         originalOnDeactivated(context);
         setChannelButtonLeds(context, 0);
         if (lastMapping) {
