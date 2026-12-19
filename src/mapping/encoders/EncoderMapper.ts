@@ -39,6 +39,7 @@ export class EncoderMapper {
       page,
       encoderSubPageArea: page.makeSubPageArea("Encoders"),
       mainDevices,
+      devices,
       deviceButtons: mainDevices.map(
         (device) => (device as MainDevice).controlSectionElements.buttons,
       ),

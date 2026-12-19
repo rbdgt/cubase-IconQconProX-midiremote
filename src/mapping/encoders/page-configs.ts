@@ -6,7 +6,9 @@ import {
   EncoderPageConfig,
 } from "./EncoderPage";
 import { EncoderDisplayMode, LedPushEncoder } from "/decorators/surface-elements/LedPushEncoder";
+import { Device, MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
+import { RelativeSignedBitCCHandler } from "/midi/RelativeSignedBitCCHandler";
 import { createElements } from "/util";
 import { jogWheelSubPages } from "../control";
 
@@ -333,6 +335,14 @@ export const focusedInsertEffect = (
     name: "Plugin",
     assignments: (_channel, channelIndex) => {
       if (isExtenderChannel(channelIndex)) {
+        if (channelIndex % 8 === 7) {
+          // Encoder 8 on the XS adjusts the Cubase UI scaling (see enhanceMapping); the rotating
+          // logic lives there, this entry only provides the fixed label shown in the strip.
+          return {
+            displayMode: EncoderDisplayMode.SingleDot,
+            encoderParameterNameBuilder: () => "Scale",
+          };
+        }
         return (
           extenderAssignments[channelIndex % 8] ?? { displayMode: EncoderDisplayMode.SingleDot }
         );
@@ -359,6 +369,117 @@ export const focusedInsertEffect = (
       // True while the Scrub mode is enabled (Scrub button LED on); gates the wheel paging.
       let scrubModeEnabled = false;
       let isJogOverrideActive = false;
+
+      // --- Cubase UI scaling on the XS encoder 8 (track 8) --------------------------------------
+      // Turning the 8th encoder of the first extender unit triggers Cubase's "User Interface
+      // Scaling: Increase / Decrease" key commands (category "Windows"), which scale the Cubase UI
+      // (and its plugin windows, depending on Cubase's plugin-window scaling setting). The MIDI
+      // Remote API cannot execute command bindings programmatically, so the commands are bound to
+      // hidden surface variables that are pulsed from here. Cubase does not expose the absolute
+      // scaling value to scripts; the strip therefore counts the steps taken since script load.
+      let xsScaleEncoderIndex = -1;
+      let xsScaleEncoderDevice: Device | undefined;
+      {
+        let channelCursor = 0;
+        for (const device of mappingDependencies.devices) {
+          if (!(device instanceof MainDevice) && !xsScaleEncoderDevice) {
+            xsScaleEncoderDevice = device;
+            xsScaleEncoderIndex = channelCursor + 7;
+          }
+          channelCursor += device.channelElements.length;
+        }
+      }
+      // Extender encoders listen on CC 16..23 (8th encoder = CC 23).
+      const xsScaleEncoderCC = 16 + 7;
+      let uiScaleStep = 0;
+      let uiScaleTriggerCounter = 0;
+      let uiScaleIncreaseVariable: MR_SurfaceCustomValueVariable | undefined;
+      let uiScaleDecreaseVariable: MR_SurfaceCustomValueVariable | undefined;
+
+      const scaleSurface = xsScaleEncoderDevice?.surface ?? mainDevices[0]?.surface;
+      if (scaleSurface) {
+        uiScaleIncreaseVariable = scaleSurface.makeCustomValueVariable("uiScaleIncreaseTrigger");
+        uiScaleDecreaseVariable = scaleSurface.makeCustomValueVariable("uiScaleDecreaseTrigger");
+        page.makeCommandBinding(
+          uiScaleIncreaseVariable,
+          "Windows",
+          "User Interface Scaling: Increase",
+        );
+        page.makeCommandBinding(
+          uiScaleDecreaseVariable,
+          "Windows",
+          "User Interface Scaling: Decrease",
+        );
+      }
+
+      const triggerUiScaleCommand = (context: MR_ActiveDevice, up: boolean, delay: number) => {
+        const variable = up ? uiScaleIncreaseVariable : uiScaleDecreaseVariable;
+        if (!variable) {
+          return;
+        }
+        const triggerId = ++uiScaleTriggerCounter;
+        timerUtils.setTimeout(
+          context,
+          "uiScaleTrigger_" + triggerId,
+          (timeoutContext) => {
+            variable.setProcessValue(timeoutContext, 0);
+            variable.setProcessValue(timeoutContext, 1);
+            timerUtils.setTimeout(
+              timeoutContext,
+              "uiScaleTriggerReset_" + triggerId,
+              (resetContext) => {
+                variable.setProcessValue(resetContext, 0);
+              },
+              0.05,
+            );
+          },
+          delay,
+        );
+      };
+
+      const formatUiScaleValue = () => (uiScaleStep >= 0 ? "+" : "") + uiScaleStep;
+
+      const updateUiScaleDisplay = (context: MR_ActiveDevice, showValuePopup: boolean) => {
+        if (xsScaleEncoderIndex < 0) {
+          return;
+        }
+        const textManager = mappingDependencies.channelTextManagers[xsScaleEncoderIndex];
+        if (!textManager) {
+          return;
+        }
+        textManager.onParameterTitleChange(context, "UI", "Scale");
+        textManager.setSupplementaryOverride(context, "Scl" + formatUiScaleValue());
+        if (showValuePopup) {
+          textManager.onParameterDisplayValueChange(context, formatUiScaleValue());
+        }
+      };
+
+      if (xsScaleEncoderDevice && scaleSurface) {
+        const scaleEncoderHandler = new RelativeSignedBitCCHandler(scaleSurface);
+        scaleEncoderHandler.bindToCC(xsScaleEncoderDevice.ports.input, xsScaleEncoderCC);
+        scaleEncoderHandler.onDifferenceReceived = (context, _difference, integerDifference) => {
+          if (integerDifference === 0 || !encoderPage.isActive.get(context)) {
+            return;
+          }
+          const up = integerDifference > 0;
+          const steps = Math.abs(integerDifference);
+          uiScaleStep += up ? steps : -steps;
+          console.log(
+            "[ui-scale] " +
+              (up ? "+" : "-") +
+              steps +
+              " -> " +
+              formatUiScaleValue() +
+              " (encoder CC " +
+              xsScaleEncoderCC +
+              ")",
+          );
+          for (let i = 0; i < steps; i++) {
+            triggerUiScaleCommand(context, up, i * 0.1);
+          }
+          updateUiScaleDisplay(context, true);
+        };
+      }
 
       const setBannerState = (context: MR_ActiveDevice) => {
         const suffix = currentSlotTitle ? " - Insert " + currentSlotTitle : "";
@@ -634,6 +755,7 @@ export const focusedInsertEffect = (
           setWheelPaging(lastMapping, scrubModeEnabled);
         }
         setBannerState(context);
+        updateUiScaleDisplay(context, false);
       };
 
       const originalOnDeactivated = encoderPage.onDeactivated.bind(encoderPage);
@@ -644,6 +766,13 @@ export const focusedInsertEffect = (
           removeJogOverride(lastMapping);
         }
         globalState.activeEncoderPageBannerSuffix.set(context, "");
+        if (xsScaleEncoderIndex >= 0) {
+          const textManager = mappingDependencies.channelTextManagers[xsScaleEncoderIndex];
+          if (textManager) {
+            textManager.setSupplementaryOverride(context, null);
+            textManager.onParameterTitleChange(context, " ", " ");
+          }
+        }
       };
     },
   };

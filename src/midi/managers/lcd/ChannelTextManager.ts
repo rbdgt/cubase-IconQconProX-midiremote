@@ -72,6 +72,7 @@ export class ChannelTextManager {
   private meterPeakLevel = new ContextVariable("");
   private faderParameterValue = new ContextVariable("");
   private faderParameterName = new ContextVariable("");
+  private supplementaryOverride = new ContextVariable<string | null>(null);
   private isFaderTouched = new ContextVariable(false);
   private isFaderParameterDisplayed = new ContextVariable(false);
   public isParameterChannelRelated = true;
@@ -174,12 +175,24 @@ export class ChannelTextManager {
 
   private updateSupplementaryInfo(context: MR_ActiveDevice) {
     if (this.hasSecondaryScribbleStrips) {
-      var textToShow = this.isFaderParameterDisplayed.get(context)
-        ? this.faderParameterValue.get(context)
-        : this.meterPeakLevel.get(context);
+      var overrideText = this.supplementaryOverride.get(context);
+      var textToShow = overrideText !== null
+        ? overrideText
+        : this.isFaderParameterDisplayed.get(context)
+          ? this.faderParameterValue.get(context)
+          : this.meterPeakLevel.get(context);
 
       this.sendText(context, 3, this.centerString(textToShow));
     }
+  }
+
+  /**
+   * Shows a fixed text in the supplementary (lower secondary) row of this channel until cleared
+   * with `null`. Used e.g. by the Plug-In page to keep a control's value visible below its name.
+   */
+  public setSupplementaryOverride(context: MR_ActiveDevice, text: string | null) {
+    this.supplementaryOverride.set(context, text);
+    this.updateSupplementaryInfo(context);
   }
 
   setParameterNameBuilder(builder?: EncoderParameterNameBuilder) {

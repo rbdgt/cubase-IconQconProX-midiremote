@@ -9,8 +9,11 @@ Pro X runs as a definition on the MCU engine, built by one generic build path. S
 recording-blink feature shipped and was hardware-validated (2026-12-18), the API 1.3 probe results
 are recorded in `docs/api-1.3-opportunities.md`, and the **Plug-In encoder page round
 (`feat/plugin-slot-switch`, 2026-12-19)** added insert-slot stepping from the controller, the
-` - Insert N` banner suffix and scrub-wheel bank paging (merged into `main`). Next is picking the
-first 1.3-based feature — see **NEXT STEP (immediate)**.
+` - Insert N` banner suffix and scrub-wheel bank paging (merged into `main`). The **UI scaling
+control (`feat/ui-scaling-control`, 2026-12-19)** followed — XS encoder 8 on the Plug-In page turns
+Cubase's UI scaling (`Windows` / `User Interface Scaling: Increase|Decrease`) and shows the step
+value in the strip — awaiting hardware validation. Next: verify it on hardware, then pick the first
+1.3-based feature — see **NEXT STEP (immediate)**.
 
 ## TL;DR status
 
@@ -34,10 +37,11 @@ first 1.3-based feature — see **NEXT STEP (immediate)**.
   `Local/icon/qcon-pro-x/icon_qcon-pro-x.js`). The old `Local/icon/qcon-pro-x-v2/` folder and the v2
   user-settings json were removed. Rename only — no binding changes (`npm run verify` 26/26 passes).
 - **Deployed:** `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` (device `iCON QCon Pro X`, build
-  `712A1B98…AEC5`, 364 052 bytes, from `main` `715836b` — recording-blink
-  feature + Plug-In encoder page round, behaviours validated iteratively on hardware 2026-12-18/19;
-  the final cleanup build awaits the post-cleanup reload sanity check) is the only icon script
-  installed. Previous deployed builds: `C8171EDA…D201` (349 804 bytes, `main` `3649db8`, recording
+  `683B3AC3…0536`, 370 757 bytes, from `feat/ui-scaling-control` on top of `main` `d21b400` — the
+  validated Plug-In encoder page build `712A1B98…AEC5` + the UI scaling control; wait for the
+  hardware validation below) is the only icon script
+  installed. Previous deployed builds: `712A1B98…AEC5` (364 052 bytes, `main` `715836b`, recording
+  blink + Plug-In encoder page round), `C8171EDA…D201` (349 804 bytes, `main` `3649db8`, recording
   blink) and `59B70C56…DB82B` (cut-over: rename only). The original pre-migration script is gone
   (`..\_baseline\prox-pre-migration.js`, `1DBE08E6…B9CC`, is its byte-identical copy). After the
   cut-over the device must be re-detected in Cubase (restart / reload scripts).
@@ -62,6 +66,17 @@ first 1.3-based feature — see **NEXT STEP (immediate)**.
   on) the jog wheel pages the banks and Jog/Nudge commands are disabled on that page ("Jog Wheel
   Overridden" sub page). No page counter — the API has no page count/index (bug log P1). Findings:
   `docs/api-1.3-opportunities.md` § "Plug-In encoder page findings", bug log P1–P5.
+- **UI scaling control (`feat/ui-scaling-control`, 2026-12-19, deployed build `683B3AC3…0536`,
+  370 757 bytes):** on the Plug-In page the **XS encoder 8 (track 8)** adjusts Cubase's UI scaling.
+  Cubase's key commands `Windows` / `User Interface Scaling: Increase` and `Decrease` are bound to
+  hidden surface custom value variables (`uiScaleIncreaseTrigger` / `uiScaleDecreaseTrigger`) and
+  pulsed from `focusedInsertEffect.enhanceMapping`, because command bindings cannot be triggered
+  programmatically (bug log P6). Rotation is decoded with a `RelativeSignedBitCCHandler` on the XS
+  input port (CC 23). The strip shows `Scale` and, in the supplementary row, the step counter
+  `Scl+n` (steps since script load — Cubase exposes neither the current scaling nor a host value),
+  plus the usual value popup on turn. `Device.surface` is now exposed; `EncoderMappingDependencies`
+  gained `devices`. **Awaiting hardware validation** (turn direction, command pulse, whether plugin
+  windows scale too, supplementary-row placement on the XS) — see bug log hardware table.
 - **Hardware-validated 2026-12-09 (Cubase 16):** v2 == original in behaviour. Sign-off in
   `docs/prox-functionality-checklist.md` §16 and `docs/prox-bug-log.md`.
 
@@ -70,6 +85,8 @@ first 1.3-based feature — see **NEXT STEP (immediate)**.
 - **`main`** — current state: migration + bug fixes + verify harness + CI + cut-over merge +
   recording-blink feature + Plug-In encoder page round (`feat/plugin-slot-switch`, merged
   2026-12-19).
+- **`feat/ui-scaling-control`** — UI scaling on XS encoder 8 of the Plug-In page (2026-12-19, off
+  `main` `d21b400`); awaiting hardware validation before merging.
 - Merged branches (`feat/unify-engine`, `feat/surface-factory`, `fix/restore-device-configs`, `NEXT`,
   `feat/led-blink-record`, `feat/blink-transport-gate`, `probe/blink-sync`) were deleted locally and
   on origin on 2026-12-18 — all their commits are in `main`.
@@ -205,11 +222,18 @@ first 1.3-based feature — see **NEXT STEP (immediate)**.
 
 ## NEXT STEP (immediate)
 
+**Validate the UI scaling control on hardware (`feat/ui-scaling-control`, build `683B3AC3…0536`,
+already deployed):** load the Plug-In page on a track with a plugin, turn the XS encoder 8 (track 8)
+and check: (1) Cubase's UI/plugin window scales, (2) clockwise = larger (if inverted, flip `up` in
+the `onDifferenceReceived` handler in `focusedInsertEffect.enhanceMapping`), (3) the pulsed hidden
+variable fires the command binding (watch the Script Console `[ui-scale]` log lines and the
+Cubase UI), (4) where `Scl+n` shows on the XS strip (supplementary row). Then merge into `main`.
+
 The Plug-In encoder page round is done and merged (`feat/plugin-slot-switch`, 2026-12-19): insert
 slot stepping from the controller, banner ` - Insert N`, scrub-wheel parameter-bank paging, bank
 wrap disabled. API findings from that round: `docs/api-1.3-opportunities.md` § "Plug-In encoder page
 findings" (incl. the `accessSlotAtIndex` hazard, bug log P4 — never create/index viewers inside
-callbacks) and bug log P1–P5.
+callbacks) and bug log P1–P5. UI scaling findings: bug log P6.
 
 **No API 1.3 feature has been chosen yet — pick one** from the candidates below (all verified
 feasible on Cubase 16.0.5):
@@ -227,7 +251,8 @@ feasible on Cubase 16.0.5):
    log P1), and `accessSlotAtIndex()` must not be used (P4).
 
 Start on a new branch off `main` (e.g. `feat/api13-…`). `probe/api13` stays local for reference.
-The Cubase folder currently holds the Plug-In page build `712A1B98…AEC5` (device `iCON QCon Pro X`).
+The Cubase folder currently holds build `683B3AC3…0536` (`feat/ui-scaling-control`, device
+`iCON QCon Pro X`; = Plug-In page round + UI scaling control).
 ## REMAINING WORK
 
 The migration, the S1–S7/C4 bug round, the cut-over (device name `iCON QCon Pro X`), the
@@ -298,6 +323,13 @@ into `main`.
   `buttons.number`, which on the Pro X are the hidden, un-MIDI-bound default buttons (and the probe
   showed `Channel and Rack Configuration 1` has `canPerform() === false`). Candidate cleanup /
   re-purpose.
+- **UI scaling control (2026-12-19):** the Cubase key commands are `Windows` /
+  `User Interface Scaling: Increase` and `Decrease`. `MR_CommandBinding` cannot be triggered from
+  script code, so the commands are bound to hidden surface custom value variables on the shared
+  `MR_DeviceSurface` (`Device.surface` now exposes it) and are pulsed with
+  `setProcessValue(0) → setProcessValue(1) → reset to 0` from `timerUtils` timers; the same surface
+  also hosts a `RelativeSignedBitCCHandler` shadow on the XS encoder CC 23. Cubase does not expose
+  the scaling value or a host value for it (bug log P6) — the strip shows a relative step counter.
 - **Bug fixes changed the emitted mapping counts on purpose:** the fader-touch `Mixer » Meters: Reset`
   bindings are gone (2 fewer `makeCommandBinding`). Don't "restore parity" against the baseline.
 

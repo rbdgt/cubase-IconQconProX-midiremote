@@ -57,5 +57,6 @@ export class ExtenderDevice extends Device {
 
     const extenderWidth = (8 * ChannelLayout.width) + 3.1;
     super(driver, firstChannelIndex, { width: extenderWidth, channelElements }, globalState, timerUtils, true, portIndex, options);
+    this.surface = surface;
   }
 }

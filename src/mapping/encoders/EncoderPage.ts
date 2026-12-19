@@ -1,7 +1,7 @@
 import { EncoderPageGroup } from "./EncoderPageGroup";
 import { EncoderDisplayMode, LedPushEncoder } from "/decorators/surface-elements/LedPushEncoder";
 import { ChannelSurfaceElements, ControlSectionButtons } from "/device-configs";
-import { MainDevice } from "/devices";
+import { Device, MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { SegmentDisplayManager } from "/midi/managers/SegmentDisplayManager";
 import { EncoderParameterNameBuilder } from "/midi/managers/lcd";
@@ -86,6 +86,9 @@ export interface EncoderMappingDependencies {
   encoderSubPageArea: MR_SubPageArea;
 
   mainDevices: MainDevice[];
+
+  /** All devices in configured order (extender units first when configured that way) */
+  devices: Device[];
 
   /** An array containing the control buttons of each main device */
   deviceButtons: ControlSectionButtons[];

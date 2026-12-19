@@ -198,6 +198,10 @@ assignments leave it blank.
   software blinking was prototyped too — it works as a plain blink (steady ~4.6 Hz via
   `page.mOnIdle`), but Cubase's idle clocks are too slow for a dim illusion. Full write-up +
   blinking recipe: `docs/led-blink-findings.md`.
+- [ ] UI scaling value display is a step counter, not a percentage: Cubase only exposes the
+  `Windows` / `User Interface Scaling: Increase` / `Decrease` commands (no host value, no current
+  scaling readable from scripts — bug log P6). On the Plug-In page the XS encoder 8 (track 8) turns
+  the scaling; the strip shows `Scale` + `Scl+n` (steps since script load) and the value popup.
 
 ## 16. Sign-off procedure (hardware)
 
@@ -217,6 +221,7 @@ When the unit is available, for the migrated Pro X vs the current build:
 | 2026-12-14 | Pro X v2, SHA256 `6DD0EE03…2C9B` (bug-fix build: S2–S5, C4) | **Passed on hardware** (Cubase 16): S2–S5/C4 confirmed good; both surfaces (Pro X + QCon Pro XS extender) work. The extender-input scare (bug log S7) was stale Cubase MIDI Remote state, resolved by a clean re-detect (no code change). Cut-over: device renamed back to `iCON QCon Pro X` (build `59B70C56…DB82B`, rename only), exported to `Local/icon/qcon-pro-x/` — see `docs/prox-bug-log.md` hardware validation table. |
 | 2026-12-18 | `main` `3649db8`, SHA256 `C8171EDA…D201` (recording-blink feature: Record + record-enable LEDs) | **Passed on hardware** (Cubase 16, Pro X + QCon Pro XS): Record button and armed record-enable LEDs blink only while recording is actually happening (`mStart && mRecord`), solid/off otherwise; XS strip-8 record LED quirk mitigated (duplicate sends + rotated order + timerUtils re-assert). User: "The current script runs very well." |
 | 2026-12-19 | `main` `715836b`, SHA256 `712A1B98…AEC5` (Plug-In page: insert-slot stepping, banner ` - Insert N`, scrub-wheel bank paging) | **Validated iteratively on hardware** (Cubase 16, Pro X + Pro XS): Plug-In/Shift+Plug-In step through occupied insert slots with wrap-around both ways; banner shows plugin name + ` - Insert N`; XS encoders 1–3 ON/BYPASS/EDIT, X encoders plugin parameters; Channel ◀ ▶ page the banks (host wrap at the ends — `setWrapAround(false)` removed, bug log P5); Scrub enabled → jog wheel pages the banks (Nudge/Jog disabled on the page). Page counter/page-count display dropped by decision (API exposes none; blocked in the Remote Control Editor — bug log P1). Final cleanup build awaiting the post-cleanup reload sanity check. |
+| 2026-12-19 | `feat/ui-scaling-control`, SHA256 `683B3AC3…0536` (UI scaling on XS encoder 8 of the Plug-In page) | **Awaiting hardware validation** — see `docs/prox-bug-log.md` hardware table (turn direction, command pulse, plugin-window scaling, supplementary row placement). |
 
 ## 17. Migration notes (implementation hints, not requirements)
 

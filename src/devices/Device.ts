@@ -14,6 +14,8 @@ export abstract class Device {
 
   ports: MidiPortPair;
   lcdManager: LcdManager;
+  /** The raw MIDI Remote surface used to create this device's elements. */
+  surface?: MR_DeviceSurface;
 
   constructor(
     driver: MR_DeviceDriver,

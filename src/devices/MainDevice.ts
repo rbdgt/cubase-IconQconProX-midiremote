@@ -61,6 +61,7 @@ export class MainDevice extends Device {
     const channelElementsWidth = 4 + 8 * ChannelLayout.width;
     const mainSurfaceWidth = channelElementsWidth + 24;
     super(driver, firstChannelIndex, { width: mainSurfaceWidth, channelElements }, globalState, timerUtils, false, portIndex, options);
+    this.surface = surface;
 
     // 2. Setup Master Section Text Logic
     this.masterTextManager = new ChannelTextManager(
