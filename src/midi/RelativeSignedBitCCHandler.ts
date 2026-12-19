@@ -1,13 +1,12 @@
 export class RelativeSignedBitCCHandler {
   private static nextVariableId = 0;
 
-  private variable = this.surface.makeCustomValueVariable(
-    "RelativeSignedBitCCHandler" + RelativeSignedBitCCHandler.nextVariableId++,
-  );
-
   private previousValue = this.surface.makeCustomValueVariable(
     "RelativeSignedBitCCHandler" + RelativeSignedBitCCHandler.nextVariableId++,
   );
+
+  /** Either an own custom value variable (bound via `bindToCC`) or an existing surface value. */
+  private variable: MR_SurfaceCustomValueVariable | MR_SurfaceElementValue;
 
   private handleProcessValueChange = (context: MR_ActiveDevice, value: number) => {
     const previousValue = this.previousValue.getProcessValue(context);
@@ -47,7 +46,18 @@ export class RelativeSignedBitCCHandler {
     }
   };
 
-  constructor(private surface: MR_DeviceSurface) {
+  /**
+   * @param surface The shared device surface used for helper variables.
+   * @param existingValue An optional already MIDI-bound surface value (e.g. an encoder's
+   * `mEncoderValue`). When given, the handler listens on that value instead of creating and binding
+   * its own custom value variable (no `bindToCC` call needed).
+   */
+  constructor(private surface: MR_DeviceSurface, existingValue?: MR_SurfaceElementValue) {
+    this.variable =
+      existingValue ??
+      this.surface.makeCustomValueVariable(
+        "RelativeSignedBitCCHandler" + RelativeSignedBitCCHandler.nextVariableId++,
+      );
     this.variable.mOnProcessValueChange = this.handleProcessValueChange;
   }
 

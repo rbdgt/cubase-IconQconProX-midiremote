@@ -202,6 +202,9 @@ assignments leave it blank.
   `Windows` / `User Interface Scaling: Increase` / `Decrease` commands (no host value, no current
   scaling readable from scripts — bug log P6). On the Plug-In page the XS encoder 8 (track 8) turns
   the scaling; the strip shows `Scale` + `Scl+n` (steps since script load) and the value popup.
+  **Verifying:** first hardware test (`683B3AC3…0536`) had no effect (the shadow CC 23 binding got
+  no input); rebuild `C92883CD…4667` reads the encoder's own `mEncoderValue` and logs each stage
+  (`[ui-scale] …`) to the Script Console — awaiting re-test before sign-off.
 
 ## 16. Sign-off procedure (hardware)
 

@@ -337,10 +337,13 @@ export const focusedInsertEffect = (
       if (isExtenderChannel(channelIndex)) {
         if (channelIndex % 8 === 7) {
           // Encoder 8 on the XS adjusts the Cubase UI scaling (see enhanceMapping); the rotating
-          // logic lives there, this entry only provides the fixed label shown in the strip.
+          // logic lives there, this entry only provides the fixed label shown in the strip. The
+          // default host-value binding is skipped so the encoder's own surface value stays purely
+          // MIDI-driven and its `mOnProcessValueChange` callback receives every CC 23 step.
           return {
             displayMode: EncoderDisplayMode.SingleDot,
             encoderParameterNameBuilder: () => "Scale",
+            skipEncoderValueBinding: true,
           };
         }
         return (
@@ -377,6 +380,8 @@ export const focusedInsertEffect = (
       // Remote API cannot execute command bindings programmatically, so the commands are bound to
       // hidden surface variables that are pulsed from here. Cubase does not expose the absolute
       // scaling value to scripts; the strip therefore counts the steps taken since script load.
+      // The encoder's own MIDI-bound surface value (`mEncoderValue`) is the input source (see
+      // below); it is not host-bound on this page (`skipEncoderValueBinding`).
       let xsScaleEncoderIndex = -1;
       let xsScaleEncoderDevice: Device | undefined;
       {
@@ -418,11 +423,12 @@ export const focusedInsertEffect = (
           return;
         }
         const triggerId = ++uiScaleTriggerCounter;
+        const triggerName = up ? "increase" : "decrease";
         timerUtils.setTimeout(
           context,
           "uiScaleTrigger_" + triggerId,
           (timeoutContext) => {
-            variable.setProcessValue(timeoutContext, 0);
+            console.log("[ui-scale] pulse " + triggerName + " #" + triggerId);
             variable.setProcessValue(timeoutContext, 1);
             timerUtils.setTimeout(
               timeoutContext,
@@ -430,7 +436,7 @@ export const focusedInsertEffect = (
               (resetContext) => {
                 variable.setProcessValue(resetContext, 0);
               },
-              0.05,
+              0.075,
             );
           },
           delay,
@@ -454,28 +460,60 @@ export const focusedInsertEffect = (
         }
       };
 
-      if (xsScaleEncoderDevice && scaleSurface) {
-        const scaleEncoderHandler = new RelativeSignedBitCCHandler(scaleSurface);
-        scaleEncoderHandler.bindToCC(xsScaleEncoderDevice.ports.input, xsScaleEncoderCC);
+      // Input source: the XS encoder 8's own surface value (`mEncoderValue`, bound to CC 23 with
+      // `setTypeRelativeSignedBit` by LedPushEncoder.bindToMidi) is read directly. Earlier builds
+      // created a second shadow variable bound to the same CC 23, which may not receive input when
+      // the encoder element already owns the CC — and the encoder value itself is free because the
+      // Plug-In page assignment sets `skipEncoderValueBinding`.
+      const scaleEncoder =
+        xsScaleEncoderIndex >= 0
+          ? mappingDependencies.channelElements[xsScaleEncoderIndex]?.encoder
+          : undefined;
+      console.log(
+        "[ui-scale] setup: xsIndex=" +
+          xsScaleEncoderIndex +
+          " extender=" +
+          Boolean(xsScaleEncoderDevice) +
+          " encoder=" +
+          Boolean(scaleEncoder) +
+          " commandBindings=" +
+          Boolean(uiScaleIncreaseVariable && uiScaleDecreaseVariable),
+      );
+      if (scaleSurface && scaleEncoder) {
+        const scaleEncoderHandler = new RelativeSignedBitCCHandler(
+          scaleSurface,
+          scaleEncoder.mEncoderValue,
+        );
         scaleEncoderHandler.onDifferenceReceived = (context, _difference, integerDifference) => {
-          if (integerDifference === 0 || !encoderPage.isActive.get(context)) {
+          if (integerDifference === 0) {
+            return;
+          }
+          const active = encoderPage.isActive.get(context);
+          console.log(
+            "[ui-scale] cc turn " +
+              (integerDifference > 0 ? "+" : "") +
+              integerDifference +
+              " (pluginPageActive=" +
+              active +
+              ")",
+          );
+          if (!active) {
             return;
           }
           const up = integerDifference > 0;
           const steps = Math.abs(integerDifference);
           uiScaleStep += up ? steps : -steps;
           console.log(
-            "[ui-scale] " +
-              (up ? "+" : "-") +
-              steps +
-              " -> " +
+            "[ui-scale] step " +
               formatUiScaleValue() +
-              " (encoder CC " +
+              " (encoder " +
+              xsScaleEncoderIndex +
+              ", CC " +
               xsScaleEncoderCC +
               ")",
           );
           for (let i = 0; i < steps; i++) {
-            triggerUiScaleCommand(context, up, i * 0.1);
+            triggerUiScaleCommand(context, up, i * 0.15);
           }
           updateUiScaleDisplay(context, true);
         };
@@ -756,6 +794,7 @@ export const focusedInsertEffect = (
         }
         setBannerState(context);
         updateUiScaleDisplay(context, false);
+        console.log("[ui-scale] plugin page activated (step=" + formatUiScaleValue() + ")");
       };
 
       const originalOnDeactivated = encoderPage.onDeactivated.bind(encoderPage);
