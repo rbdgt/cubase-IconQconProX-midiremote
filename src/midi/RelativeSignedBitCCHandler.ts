@@ -46,7 +46,7 @@ export class RelativeSignedBitCCHandler {
       this.onDifferenceReceived &&
       (integerDifference !== 0 || (this.options.reportSubSteps && difference !== 0))
     ) {
-      this.onDifferenceReceived(context, difference, integerDifference);
+      this.onDifferenceReceived(context, difference, integerDifference, value);
     }
   };
 
@@ -76,5 +76,6 @@ export interface RelativeSignedBitCCHandler {
     context: MR_ActiveDevice,
     difference: number,
     integerDifference: number,
+    value: number,
   ) => void;
 }

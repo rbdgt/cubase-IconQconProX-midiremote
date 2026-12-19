@@ -488,7 +488,7 @@ export const focusedInsertEffect = (
         // and count at least one step per event → one scaling step per detent.
         const scaleHandler = new RelativeSignedBitCCHandler(scaleSurface, { reportSubSteps: true });
         scaleHandler.bindToCC(xsScaleEncoderDevice.ports.input, xsScaleEncoderCC);
-        scaleHandler.onDifferenceReceived = (context, difference, integerDifference) => {
+        scaleHandler.onDifferenceReceived = (context, difference, integerDifference, value) => {
           const active = encoderPage.isActive.get(context);
           const up = difference > 0;
           const steps = Math.max(1, Math.abs(integerDifference));
@@ -496,8 +496,12 @@ export const focusedInsertEffect = (
             "[ui-scale] cc " +
               (up ? "+" : "-") +
               steps +
-              " (diff=" +
-              difference.toFixed(4) +
+              " (value=" +
+              value.toFixed(5) +
+              ", diff=" +
+              difference.toFixed(5) +
+              ", int=" +
+              integerDifference +
               ", active=" +
               active +
               ")",
