@@ -6,9 +6,11 @@ Single source of truth for picking this project up in a fresh context.
 (2026-12-14, Cubase 16, main unit + QCon Pro XS extender), the definition has been cut over to the
 original device identity `iCON QCon Pro X`, and `feat/unify-engine` is merged into `main`.** The
 Pro X runs as a definition on the MCU engine, built by one generic build path. Since then: the
-recording-blink feature shipped and was hardware-validated (2026-12-18) and the API 1.3 probe
-results are recorded in `docs/api-1.3-opportunities.md`. Next is picking the first 1.3-based
-feature — see **NEXT STEP (immediate)**.
+recording-blink feature shipped and was hardware-validated (2026-12-18), the API 1.3 probe results
+are recorded in `docs/api-1.3-opportunities.md`, and the **Plug-In encoder page round
+(`feat/plugin-slot-switch`, 2026-12-19)** added insert-slot stepping from the controller, the
+` - Insert N` banner suffix and scrub-wheel bank paging (merged into `main`). Next is picking the
+first 1.3-based feature — see **NEXT STEP (immediate)**.
 
 ## TL;DR status
 
@@ -32,9 +34,11 @@ feature — see **NEXT STEP (immediate)**.
   `Local/icon/qcon-pro-x/icon_qcon-pro-x.js`). The old `Local/icon/qcon-pro-x-v2/` folder and the v2
   user-settings json were removed. Rename only — no binding changes (`npm run verify` 26/26 passes).
 - **Deployed:** `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` (device `iCON QCon Pro X`, build
-  `C8171EDA…D201`, 349 804 bytes, from `main` `3649db8` — includes the recording-blink feature;
-  hardware-validated 2026-12-18) is the only icon script installed. The pre-blink clean build was
-  `59B70C56…DB82B` (cut-over: rename only). The original pre-migration script is gone
+  `DFC5E89D…B764`, 364 133 bytes, from `feat/plugin-slot-switch` `c7c49ae` — recording-blink
+  feature + Plug-In encoder page round, behaviours validated iteratively on hardware 2026-12-18/19;
+  the final cleanup build awaits the post-cleanup reload sanity check) is the only icon script
+  installed. Previous deployed builds: `C8171EDA…D201` (349 804 bytes, `main` `3649db8`, recording
+  blink) and `59B70C56…DB82B` (cut-over: rename only). The original pre-migration script is gone
   (`..\_baseline\prox-pre-migration.js`, `1DBE08E6…B9CC`, is its byte-identical copy). After the
   cut-over the device must be re-detected in Cubase (restart / reload scripts).
 - **API 1.3 probe (2026-12-14, Cubase 16.0.5):** ran a temporary `[prox-probe]` build (local branch
@@ -50,13 +54,22 @@ feature — see **NEXT STEP (immediate)**.
   duplicate sends, rotated send order — the XS occasionally ignored a single LED message for its
   strip-8 record LED). Hardware-validated by the user ("The current script runs very well");
   findings: `docs/led-blink-findings.md`.
+- **Plug-In encoder page (2026-12-19, `feat/plugin-slot-switch` merged into `main`, deployed build
+  `DFC5E89D…B764`, 364 133 bytes):** Plug-In button = next occupied insert slot, Shift+Plug-In =
+  previous (empty slots skipped, wrap-around both ways); banner shows the plugin name and
+  ` - Insert N`; XS encoders 1–3 = On/Bypass/Edit; X encoders = plugin parameters; Channel ◀ ▶
+  page the plugin's parameter banks (clamped via `setWrapAround(false)`); with Scrub enabled (LED
+  on) the jog wheel pages the banks and Jog/Nudge commands are disabled on that page ("Jog Wheel
+  Overridden" sub page). No page counter — the API has no page count/index (bug log P1). Findings:
+  `docs/api-1.3-opportunities.md` § "Plug-In encoder page findings", bug log P1–P4.
 - **Hardware-validated 2026-12-09 (Cubase 16):** v2 == original in behaviour. Sign-off in
   `docs/prox-functionality-checklist.md` §16 and `docs/prox-bug-log.md`.
 
 ## Branch map
 
 - **`main`** — current state: migration + bug fixes + verify harness + CI + cut-over merge +
-  recording-blink feature.
+  recording-blink feature + Plug-In encoder page round (`feat/plugin-slot-switch`, merged
+  2026-12-19).
 - Merged branches (`feat/unify-engine`, `feat/surface-factory`, `fix/restore-device-configs`, `NEXT`,
   `feat/led-blink-record`, `feat/blink-transport-gate`, `probe/blink-sync`) were deleted locally and
   on origin on 2026-12-18 — all their commits are in `main`.
@@ -192,45 +205,46 @@ feature — see **NEXT STEP (immediate)**.
 
 ## NEXT STEP (immediate)
 
-The API 1.3 probe is done — results are in `docs/api-1.3-opportunities.md` § "Probe results". The
-recording-blink feature is shipped (see TL;DR) and the LED dimming/blinking investigation is closed
-(binary hardware LEDs; idle clocks too slow for a POV dim — `docs/led-blink-findings.md`).
+The Plug-In encoder page round is done and merged (`feat/plugin-slot-switch`, 2026-12-19): insert
+slot stepping from the controller, banner ` - Insert N`, scrub-wheel parameter-bank paging, bank
+wrap disabled. API findings from that round: `docs/api-1.3-opportunities.md` § "Plug-In encoder page
+findings" (incl. the `accessSlotAtIndex` hazard, bug log P4 — never create/index viewers inside
+callbacks) and bug log P1–P4.
 
 **No API 1.3 feature has been chosen yet — pick one** from the candidates below (all verified
-feasible on Cubase 16.0.5, in the order offered):
+feasible on Cubase 16.0.5):
 
-1. **`mPluginManager` plugin browser** on the Plug-In encoder page — browse the `Default` collection
-   (269 entries) of the focused insert slot (`Slot` objects under the `Inserts` child object of the
-   selected track channel, ids e.g. 3339…) and load/reset via `trySetSlotPlugin(mapping, slotID, UID,
-   dontAskDiscard)` / `resetSlotPlugin`. Biggest visible feature; needs UX decisions (entry gesture,
-   paging, confirm replacing).
-2. **`canPerform()` gating** (small, quick win) — evaluate availability at mapping activation (probe:
+1. **`canPerform()` gating** (small, quick win) — evaluate availability at mapping activation (probe:
    `Channel & Track Visibility/Channel and Rack Configuration 1` → false, others true), gate/skip
    unavailable commands; optionally add support to `mapCommands` in `src/mapping/presets.ts`.
-3. **DirectAccess numeric readouts / filtering** (medium) — `convertParameterProcessValueToPlain()` +
+2. **DirectAccess numeric readouts / filtering** (medium) — `convertParameterProcessValueToPlain()` +
    `getParameterDisplayUnits()` (e.g. selected-track `Volume` tag 1025 → `-4.20` dB), optionally
    `getParameterProcessValueType()` / `isParameterAutomatable()`.
-4. **All three in order** (canPerform → numeric readouts → plugin browser).
+3. **`mPluginManager` plugin browser** on the Plug-In encoder page (biggest; needs UX decisions) —
+   browse the `Default` collection (269 entries) of the focused insert slot and load/reset via
+   `trySetSlotPlugin(mapping, slotID, UID, dontAskDiscard)` / `resetSlotPlugin`. Note: the plugin's
+   parameter pages come from the **Remote Control Editor** (not derivable from DirectAccess — bug
+   log P1), and `accessSlotAtIndex()` must not be used (P4).
 
-Start on a new branch off `main` (e.g. `feat/api13-…`). `probe/api13` stays local for reference. The
-Cubase folder currently holds the blink-feature build `C8171EDA…D201` (device `iCON QCon Pro X`).
-
+Start on a new branch off `main` (e.g. `feat/api13-…`). `probe/api13` stays local for reference.
+The Cubase folder currently holds the Plug-In page build `DFC5E89D…B764` (device `iCON QCon Pro X`).
 ## REMAINING WORK
 
-The migration and the S1–S7/C4 bug round are complete and hardware-validated; the cut-over (device
-name `iCON QCon Pro X`) is done and `feat/unify-engine` is merged into `main`.
+The migration, the S1–S7/C4 bug round, the cut-over (device name `iCON QCon Pro X`), the
+recording-blink feature and the Plug-In page round (`feat/plugin-slot-switch`) are done and merged
+into `main`.
 
-1. **Deferred 1.3 features** — the API probe ran on hardware on 2026-12-14 (Cubase 16.0.5); results
-   recorded in `docs/api-1.3-opportunities.md` ("Probe results"). `canPerform()`, DirectAccess
-   (object tree/parameters/process↔plain conversion) and `mPluginManager` (insert `Slot` objects,
-   `Default` collection with 269 entries) all work. Next: implement the chosen feature (candidates:
-   `canPerform` gating, DirectAccess numeric readouts, plugin browser on the Plug-In page).
-   The temporary probe lives on local branch `probe/api13` (not merged; `main` is clean).
-2. **Housekeeping done (2026-12-18):** merged branches deleted locally and on origin; docs synced.
-   Remaining optional cleanup: the hidden `buttons.number` visibility-preset bindings in
-   `src/mapping/control.ts` (invisible default buttons) — candidates for `canPerform` gating /
-   removal.
-
+1. **Deferred API 1.3 features** — candidates: `canPerform` gating, DirectAccess numeric readouts,
+   plugin browser (see NEXT STEP; probe results and Plug-In page API findings in
+   `docs/api-1.3-opportunities.md`). The temporary probe lives on local branch `probe/api13` (not
+   merged).
+2. **Deliberately not implemented (API)** — parameter-bank page counter for plugins (no page
+   count/index; pages are Remote Control Editor pages — bug log P1). Optional future idea: a
+   user-maintained per-plugin page-count table (e.g. `{"Frequency": 28}` from the RCE window) —
+   cheap, zero walking.
+3. **Housekeeping** — hidden `buttons.number` visibility-preset bindings in
+   `src/mapping/control.ts` (invisible default buttons) remain candidates for `canPerform` gating /
+   removal. Merged branches are deleted locally and on origin.
 ## Gotchas / notes
 
 - **PowerShell `**` is not recursive.** Use `Get-ChildItem -Recurse -Filter *.ts` for greps.
@@ -286,6 +300,23 @@ name `iCON QCon Pro X`) is done and `feat/unify-engine` is merged into `main`.
   re-purpose.
 - **Bug fixes changed the emitted mapping counts on purpose:** the fader-touch `Mixer » Meters: Reset`
   bindings are gone (2 fewer `makeCommandBinding`). Don't "restore parity" against the baseline.
+
+- **Plug-In page / insert-effect API rules (2026-12-19):** never call
+  `insertEffectsViewer.accessSlotAtIndex()` (or `getRuntimeID` on such viewers) inside host
+  callbacks — it wedges the MIDI Remote mapping (bug log P4; needs a real Cubase restart).
+  `viewer.mAction.mNext/mReset.trigger(mapping)` and
+  `mParameterBankZone.mAction.mNextBank/mResetBank.trigger(mapping)` work **only from timer
+  callbacks** (`timerUtils`), not from value-binding `mOnValueChange` handlers.
+  `mOnEncoderValueTitleChange` gives `(title1, title2)` — title1 = group/plugin title, title2 =
+  parameter name (`ChannelTextManager` default name builder `(t1, t2) => t2`).
+  `mParameterBankZone` has no page count/index; the pages are the plugin's Remote Control Editor
+  pages (Frequency = 28). Bank wrap is disabled with `parameterBankZone.setWrapAround(false)`.
+  `mJogLeftValue/mJogRightValue.mOnProcessValueChange` never fires for values the `JogWheel`
+  decorator sets via `setProcessValue` — use `JogWheel.addJogCallback(cb)`. The "Jog Wheel" sub
+  page area has a binding-less `Jog Wheel Overridden` sub page (switched in while the Plug-In page
+  is active; `jogWheelSubPages` exported from `src/mapping/control.ts`); wheel bank paging is
+  gated by a `Plugin Wheel Paging` sub page area (`On` only while the page is active AND Scrub is
+  enabled). Channel/bank buttons 46–49 cannot be lit by the script (hardware, bug log P3).
 
 ## Key files
 
