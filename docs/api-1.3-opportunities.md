@@ -88,3 +88,44 @@ Running a 1.3-targeted build on Cubase 13/14 would fail where a 1.3 member is to
 filters; DirectAccess methods are only reached if a definition opts in). If older hosts must be
 supported, guard the call sites the way `src/util/timer.ts` guards `mOnIdle`
 (`if (unit.mPlatformFilter && unit.mPlatformFilter.expectPlatformWindows) …`).
+
+## Plug-In encoder page findings (2026-12-18/19, Cubase 16, Pro X + XS)
+
+Hard-won behaviours of `mInsertAndStripEffects`, `MR_HostInsertEffectViewer` and
+`MR_HostPluginParameterBankZone` (verified on hardware; see also `docs/prox-bug-log.md` P1–P4 and
+`docs/prox-functionality-checklist.md` §3/§5):
+
+- **Viewer chaining**: `.followPluginWindowInFocus().excludeEmptySlots()` works — the viewer follows
+  the focused plugin window and `mNext/mPrev` skip empty insert slots. `mReset` jumps to the first
+  occupied slot.
+- **Viewer actions**: binding `mNext/mPrev/mReset` to a surface button (action binding) works.
+  `trigger(mapping)` from a value-binding `mOnValueChange` handler does NOT move the viewer, but
+  **works from timer callbacks** (`timerUtils`): a burst of `mNext.trigger()` calls wraps forward to
+  the last occupied slot; a burst + title polling also works.
+- **Viewer callbacks**: `mOnTitleChange(context, mapping, title)` → `title` = insert slot number as
+  a string (`"1"`..`"16"`), not the plugin name; `mOnChangePluginIdentity(context, mapping, name,
+  vendor, version, format)` = plugin identity. Both also fire on host refreshes (compare values).
+  `mOn` / `mBypass` / `mEdit` are toggleable host values (XS encoders 1–3).
+- **Parameter bank zone** (`mParameterBankZone`): `makeParameterValue()` is 8-wide (one call per
+  main encoder). `mAction.mPrevBank/mNextBank/mResetBank` page the banks and **can be triggered
+  programmatically from timer callbacks** (verified 2026-12-19) — an automatic page-count walk is
+  technically possible (mReset → mNext steps until the page content returns), but was rejected by
+  the user (slow, visible). `setWrapAround(false)` clamps the paging at first/last page.
+  `mOnTitleChange` reports the plugin/page-group name, not a page number; **the API exposes no page
+  count or page index**. Pages are Cubase's **Remote Control Editor** pages for the plugin
+  (configurable there; Frequency = 28 pages × 8 = 224 params) — not derivable from DirectAccess
+  (Frequency: 345 params / 244 automatable) nor from encoder titles (`mOnTitleChange` gives
+  `(title1, title2)`: title1 = group/plugin title, title2 = parameter name — cf.
+  `ChannelTextManager` default builder `(t1, t2) => t2`; names repeat, e.g. `"1 Freq"`, `"7GnDyn2"`).
+- **DirectAccess**: `makeDirectAccess(page.mHostAccess.mTrackSelection.mMixerChannel)` +
+  `activate(mapping)` works from timer callbacks. The `Inserts` child has one child per slot
+  (`getObjectTitle` = slot number; `getNumberOfChildObjects > 0` = occupied). The slot's child is
+  the plugin object (`getNumberOfParameters` = 345 for Frequency; `getParameterTagByIndex` /
+  `getParameterTitle` / `isParameterAutomatable` work) — used for the reverse-wrap slot list.
+- **Hazards (hard rules)**:
+  - `insertEffectsViewer.accessSlotAtIndex(k)` / `getRuntimeID()` inside host callbacks (or
+    `mReset.trigger` on such freshly created viewers) **wedges the MIDI Remote mapping** — the unit
+    goes unresponsive and needs a real Cubase restart (`7fb1a07` reverted in `2909e30`).
+  - Never read host callback slots back (`page.mOnActivate` throws).
+  - `mJogLeftValue/mJogRightValue.mOnProcessValueChange` never fires for values the `JogWheel`
+    decorator sets via `setProcessValue` — `JogWheel.addJogCallback(cb)` was added for that.

@@ -6,7 +6,9 @@ import {
   EncoderPageConfig,
 } from "./EncoderPage";
 import { EncoderDisplayMode, LedPushEncoder } from "/decorators/surface-elements/LedPushEncoder";
+import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { createElements } from "/util";
+import { jogWheelSubPages } from "../control";
 
 const sendSlotsCount = mDefaults.getNumberOfSendSlots();
 
@@ -292,21 +294,53 @@ export const stripEffectLimiter = (hostAccess: MR_HostAccess) =>
 
 export const focusedInsertEffect = (
   hostAccess: MR_HostAccess,
-  enhanceMapping?: (
-    insertEffectViewer: MR_HostInsertEffectViewer,
-    encoderPage: EncoderPage,
-    mappingDependencies: EncoderMappingDependencies,
-  ) => void,
+  options?: McuSurfaceOptions,
 ): EncoderPageConfig => {
   const insertEffectsViewer = hostAccess.mTrackSelection.mMixerChannel.mInsertAndStripEffects
     .makeInsertEffectViewer("Inserts")
-    .followPluginWindowInFocus();
+    .followPluginWindowInFocus()
+    .excludeEmptySlots();
   const parameterBankZone = insertEffectsViewer.mParameterBankZone;
+  // Parameter banks paged by Channel Left/Right or the scrub wheel stop at the first/last page
+  // instead of wrapping around.
+  try {
+    parameterBankZone.setWrapAround(false);
+  } catch (error) {
+    // Not supported by this host version - paging keeps its default behaviour.
+  }
+
+  const deviceKinds = options?.devices ?? ["extender", "main"];
+  const isExtenderChannel = (channelIndex: number) =>
+    deviceKinds[Math.floor(channelIndex / 8)] === "extender";
+
+  // On the extender (XS) unit, the first three encoders control the current plugin's On / Bypass /
+  // Edit values; the main unit (X) shows the plugin's parameters (8 per bank).
+  const extenderAssignments: EncoderAssignmentConfig[] = [
+    {
+      encoderParameter: insertEffectsViewer.mOn,
+      displayMode: EncoderDisplayMode.Wrap,
+      pushToggleParameter: insertEffectsViewer.mOn,
+    },
+    {
+      encoderParameter: insertEffectsViewer.mBypass,
+      displayMode: EncoderDisplayMode.Wrap,
+      pushToggleParameter: insertEffectsViewer.mBypass,
+    },
+    {
+      encoderParameter: insertEffectsViewer.mEdit,
+      displayMode: EncoderDisplayMode.Wrap,
+      pushToggleParameter: insertEffectsViewer.mEdit,
+    },
+  ];
 
   return {
     name: "Plugin",
-    useDynamicPageName: true, // <-- Use the plugin's actual name as the page name (e.g., "ReaComp" instead of "Plugin")
-    assignments: () => {
+    assignments: (_channel, channelIndex) => {
+      if (isExtenderChannel(channelIndex)) {
+        return (
+          extenderAssignments[channelIndex % 8] ?? { displayMode: EncoderDisplayMode.SingleDot }
+        );
+      }
       const parameterValue = parameterBankZone.makeParameterValue();
       return {
         encoderParameter: parameterValue,
@@ -317,14 +351,245 @@ export const focusedInsertEffect = (
     areAssignmentsChannelRelated: false,
 
     enhanceMapping(encoderPage, pageGroup, mappingDependencies) {
-      const { page, mainDevices, globalState } = mappingDependencies;
+      const { page, mainDevices, globalState, timerUtils } = mappingDependencies;
       const subPages = encoderPage.subPages;
       const actions = parameterBankZone.mAction;
+      const viewerActions = insertEffectsViewer.mAction;
 
+      let currentPluginName = "";
+      let currentSlotTitle = "";
+      let lastMapping: MR_ActiveMapping | undefined;
+      let pageActivatedAt = 0;
+      // True while the Scrub mode is enabled (Scrub button LED on); gates the wheel paging.
+      let scrubModeEnabled = false;
+      let isJogOverrideActive = false;
+
+      const setBannerState = (context: MR_ActiveDevice) => {
+        const suffix = currentSlotTitle ? " - Insert " + currentSlotTitle : "";
+        globalState.activeEncoderPageBannerSuffix.set(context, suffix);
+        const sanitized = (currentPluginName || "Plugin").replace(/[^\x00-\x7F]/g, "");
+        globalState.activeEncoderPageName.set(context, sanitized);
+      };
+      // Switches the "Jog Wheel" sub page area to its binding-less override sub page while the
+      // Plug-In page is active (and back to Scrub/Jog on deactivation).
+      const applyJogOverride = (mapping: MR_ActiveMapping) => {
+        const subPage = jogWheelSubPages.overrideSubPage;
+        if (!subPage) {
+          return;
+        }
+        try {
+          subPage.mAction.mActivate.trigger(mapping);
+          isJogOverrideActive = true;
+        } catch (error) {
+          // ignore trigger errors
+        }
+      };
+      const removeJogOverride = (mapping: MR_ActiveMapping) => {
+        if (!isJogOverrideActive) {
+          return;
+        }
+        const subPage = scrubModeEnabled ? jogWheelSubPages.jog : jogWheelSubPages.scrub;
+        if (!subPage) {
+          return;
+        }
+        try {
+          subPage.mAction.mActivate.trigger(mapping);
+          isJogOverrideActive = false;
+        } catch (error) {
+          // ignore trigger errors
+        }
+      };
+
+      // Dedicated sub page area gating the jog-wheel parameter-bank paging on the Plug-In page:
+      // active only while the page is active AND the Scrub mode is enabled.
+      const wheelPagingArea = page.makeSubPageArea("Plugin Wheel Paging");
+      const wheelPagingDisabled = wheelPagingArea.makeSubPage("Plugin Wheel Paging Off");
+      const wheelPagingEnabled = wheelPagingArea.makeSubPage("Plugin Wheel Paging On");
+      const mainJogWheel = mainDevices[0]?.controlSectionElements.jogWheel;
+      if (mainJogWheel) {
+        page
+          .makeActionBinding(mainJogWheel.mJogLeftValue, actions.mPrevBank)
+          .setSubPage(wheelPagingEnabled);
+        page
+          .makeActionBinding(mainJogWheel.mJogRightValue, actions.mNextBank)
+          .setSubPage(wheelPagingEnabled);
+      }
+      const setWheelPaging = (mapping: MR_ActiveMapping, enabled: boolean) => {
+        try {
+          (enabled ? wheelPagingEnabled : wheelPagingDisabled).mAction.mActivate.trigger(mapping);
+        } catch (error) {
+          // ignore trigger errors
+        }
+      };
+      // Scans the DirectAccess insert-slot tree of the selected track (occupied slot titles; used
+      // to wrap backwards to the last occupied slot). Only call from timer callbacks.
+      interface InsertSlotScanResult {
+        lastOccupiedTitle: string | null;
+        /** Titles (slot numbers as strings) of all occupied slots, in slot order. */
+        occupiedTitles: string[];
+      }
+      const scanInsertSlots = (mapping: MR_ActiveMapping): InsertSlotScanResult => {
+        const result: InsertSlotScanResult = { lastOccupiedTitle: null, occupiedTitles: [] };
+        try {
+          const da = page.mHostAccess.makeDirectAccess(
+            page.mHostAccess.mTrackSelection.mMixerChannel,
+          );
+          da.activate(mapping);
+          const base = da.getBaseObjectID(mapping);
+          const childCount = da.getNumberOfChildObjects(mapping, base);
+          let insertsId: number | undefined;
+          for (let i = 0; i < childCount; i++) {
+            const id = da.getChildObjectID(mapping, base, i);
+            if (da.getObjectTypeName(mapping, id) === "Inserts") {
+              insertsId = id;
+              break;
+            }
+          }
+          if (typeof insertsId === "number") {
+            const slotCount = da.getNumberOfChildObjects(mapping, insertsId);
+            for (let s = 0; s < slotCount; s++) {
+              const sid = da.getChildObjectID(mapping, insertsId, s);
+              const title = da.getObjectTitle(mapping, sid);
+              if (da.getNumberOfChildObjects(mapping, sid) > 0) {
+                result.occupiedTitles.push(title);
+                result.lastOccupiedTitle = title;
+              }
+            }
+          }
+        } catch (error) {
+          // ignore DA errors; the reverse wrap is unavailable then
+        }
+        return result;
+      };
+
+      insertEffectsViewer.mOnTitleChange = (context, mapping, title) => {
+        lastMapping = mapping;
+        currentSlotTitle = title || "";
+        if (encoderPage.isActive.get(context)) {
+          if (!isJogOverrideActive) {
+            applyJogOverride(mapping);
+          }
+          setBannerState(context);
+        }
+      };
+      insertEffectsViewer.mOnChangePluginIdentity = (
+        context,
+        mapping,
+        pluginName,
+        pluginVendor,
+        pluginVersion,
+        formatVersion,
+      ) => {
+        lastMapping = mapping;
+        currentPluginName = pluginName || "";
+        if (encoderPage.isActive.get(context)) {
+          setBannerState(context);
+        }
+      };
+      // Plug-In button: switch to the next insert slot (plugin) of the selected track.
+      // Shift + Plug-In: switch to the previous insert slot. The viewer does not wrap on its own,
+      // so both ends are handled here after a short delay (the host applies mNext/mPrev
+      // asynchronously):
+      //  - at the end (title unchanged after "next"): mReset jumps to the first plugin.
+      //  - at the start (title unchanged after "prev"): walk forward to the last occupied slot
+      //    (from the DirectAccess slot list) by triggering mNext repeatedly - first as a burst
+      //    (all remaining steps at once), then one step at a time if the host coalesced them.
+      let reverseWrapTarget: string | null = null;
+      let reverseWrapAttempts = 0;
+
+      const stepReverseWrap = (context: MR_ActiveDevice) => {
+        if (reverseWrapTarget === null || !lastMapping) {
+          return;
+        }
+        if (currentSlotTitle === reverseWrapTarget) {
+          reverseWrapTarget = null;
+          return;
+        }
+        if (reverseWrapAttempts >= 20) {
+          reverseWrapTarget = null;
+          return;
+        }
+        reverseWrapAttempts++;
+        viewerActions.mNext.trigger(lastMapping);
+        // A unique timeout ID per attempt: the timer tick deletes the entry after invoking the
+        // callback, which would remove a timeout re-registered under the same ID.
+        timerUtils.setTimeout(
+          context,
+          "pluginSlotReverseWrap_" + reverseWrapAttempts,
+          (timeoutContext) => stepReverseWrap(timeoutContext),
+          0.25,
+        );
+      };
+
+      const scheduleWrapCheck = (
+        context: MR_ActiveDevice,
+        mapping: MR_ActiveMapping,
+        beforeTitle: string,
+        isPrev: boolean,
+      ) => {
+        timerUtils.setTimeout(
+          context,
+          "pluginSlotWrapCheck",
+          (timeoutContext) => {
+            if (currentSlotTitle !== beforeTitle) {
+              return;
+            }
+            if (!isPrev) {
+              viewerActions.mReset.trigger(mapping);
+              return;
+            }
+            const info = scanInsertSlots(mapping);
+            if (info.lastOccupiedTitle !== null && info.lastOccupiedTitle !== currentSlotTitle) {
+              reverseWrapTarget = info.lastOccupiedTitle;
+              reverseWrapAttempts = 0;
+              const currentOrdinal = info.occupiedTitles.indexOf(currentSlotTitle);
+              const targetOrdinal = info.occupiedTitles.indexOf(info.lastOccupiedTitle);
+              const steps =
+                currentOrdinal >= 0 && targetOrdinal > currentOrdinal
+                  ? targetOrdinal - currentOrdinal
+                  : 1;
+              if (steps > 1) {
+                for (let i = 0; i < steps; i++) {
+                  viewerActions.mNext.trigger(mapping);
+                }
+                timerUtils.setTimeout(
+                  timeoutContext,
+                  "pluginSlotReverseBurstCheck",
+                  (checkContext) => {
+                    stepReverseWrap(checkContext);
+                  },
+                  0.3,
+                );
+              } else {
+                stepReverseWrap(timeoutContext);
+              }
+            }
+          },
+          0.15,
+        );
+      };
       for (const button of pageGroup.activatorButtons) {
         for (const subPage of [subPages.default, subPages.flip]) {
-          page.makeActionBinding(button.mSurfaceValue, actions.mNextBank).setSubPage(subPage);
+          page.makeActionBinding(button.mSurfaceValue, viewerActions.mNext).setSubPage(subPage);
         }
+        for (const subPage of [subPages.defaultShift, subPages.flipShift]) {
+          page.makeActionBinding(button.mSurfaceValue, viewerActions.mPrev).setSubPage(subPage);
+        }
+
+        // Observe presses (for the wrap-around check) without touching the action bindings.
+        button.addPressCallback((context) => {
+          if (!encoderPage.isActive.get(context)) {
+            return;
+          }
+          if (performance.now() - pageActivatedAt < 100) {
+            // This press was the one that just activated the page.
+            return;
+          }
+          const isPrev = Boolean(globalState.isShiftModeActive.get(context));
+          if (lastMapping) {
+            scheduleWrapCheck(context, lastMapping, currentSlotTitle, isPrev);
+          }
+        });
       }
 
       // Map channel navigation buttons to parameter bank navigation
@@ -342,22 +607,51 @@ export const focusedInsertEffect = (
             .setSubPage(subPage);
         }
 
-        // Light up navigation buttons in shift mode
-        globalState.isShiftModeActive.addOnChangeCallback((context, isShiftModeActive) => {
-          if (encoderPage.isActive.get(context)) {
-            channelButtons.left.setLedValue(context, +isShiftModeActive);
-            channelButtons.right.setLedValue(context, +isShiftModeActive);
+        if (device === mainDevices[0]) {
+          // Scrub wheel: while the Plug-In page is active AND the Scrub mode is enabled, the
+          // wheel pages through the plugin's parameter banks. The host action is driven by the
+          // action bindings on the "Plugin Wheel Paging On" sub page (see setWheelPaging); the
+          // Jog Wheel sub page area itself is switched to its binding-less override sub page while
+          // this page is active (see applyJogOverride), so no Jog/Nudge commands fire on the wheel.
+          const scrubButton = device.controlSectionElements.buttons.scrub;
+          if (scrubButton) {
+            scrubButton.addPressCallback((context) => {
+              scrubModeEnabled = !scrubModeEnabled;
+              if (encoderPage.isActive.get(context)) {
+                // Mirror the LED state of the Scrub/Jog toggle and gate the wheel paging.
+                scrubButton.setLedValue(context, scrubModeEnabled ? 1 : 0);
+                if (lastMapping) {
+                  setWheelPaging(lastMapping, scrubModeEnabled);
+                }
+              }
+            });
           }
-        });
+        }
       }
 
-      if (enhanceMapping) {
-        enhanceMapping(insertEffectsViewer, encoderPage, mappingDependencies);
-      }
+      const originalOnActivated = encoderPage.onActivated.bind(encoderPage);
+      encoderPage.onActivated = (context: MR_ActiveDevice) => {
+        pageActivatedAt = performance.now();
+        originalOnActivated(context);
+        if (lastMapping) {
+          applyJogOverride(lastMapping);
+          setWheelPaging(lastMapping, scrubModeEnabled);
+        }
+        setBannerState(context);
+      };
+
+      const originalOnDeactivated = encoderPage.onDeactivated.bind(encoderPage);
+      encoderPage.onDeactivated = (context: MR_ActiveDevice) => {
+        originalOnDeactivated(context);
+        if (lastMapping) {
+          setWheelPaging(lastMapping, false);
+          removeJogOverride(lastMapping);
+        }
+        globalState.activeEncoderPageBannerSuffix.set(context, "");
+      };
     },
   };
 };
-
 export const focusedQuickControls = (hostAccess: MR_HostAccess): EncoderPageConfig => ({
   name: "Focused Quick Controls",
   assignments: (_mixerChannel, channelIndex) => {

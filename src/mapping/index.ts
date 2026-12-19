@@ -147,7 +147,7 @@ export function makeHostMapping(
     }
   }
 
-  bindEncoders(page, devices, mixerBankChannels, segmentDisplayManager, globalState, options);
+  bindEncoders(page, devices, mixerBankChannels, segmentDisplayManager, globalState, options, timerUtils);
 
   // Sends button (control value under cursor) – this has to be bound after encoders, as it binds an
   // encoder itself which would be masked by later encoder bindings otherwise.

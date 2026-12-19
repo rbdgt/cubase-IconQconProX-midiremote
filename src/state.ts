@@ -17,6 +17,8 @@ export const createGlobalState = (flipDisplayRowsByDefault = false) => ({
   shouldMeterOverloadsBeCleared: new BooleanContextVariable(true),
   selectedTrackName: new ObservableContextVariable(""),
   activeEncoderPageName: new ObservableContextVariable(""),
+  /** Appended to the selected track name in the global LCD banner (e.g. " - Insert 3"). */
+  activeEncoderPageBannerSuffix: new ObservableContextVariable(""),
 });
 
 export type GlobalState = ReturnType<typeof createGlobalState>;

@@ -37,29 +37,35 @@ export class LcdManager {
     );
 
     // Listen for Track changes
-    globalState.selectedTrackName.addOnChangeCallback((context, trackName) => {
-      if (!this.channelTextManagers[0].isParameterChannelRelated) {
-        const pageName = globalState.activeEncoderPageName.get(context);
-        this.drawGlobalBanner(context, trackName, pageName);
-      }
+    globalState.selectedTrackName.addOnChangeCallback((context) => {
+      this.redrawBanner(context);
     });
 
     // Listen for Page changes
-    globalState.activeEncoderPageName.addOnChangeCallback((context, pageName) => {
-      if (!this.channelTextManagers[0].isParameterChannelRelated) {
-        const trackName = globalState.selectedTrackName.get(context);
-        this.drawGlobalBanner(context, trackName, pageName);
-      }
+    globalState.activeEncoderPageName.addOnChangeCallback((context) => {
+      this.redrawBanner(context);
     });
 
     // Listen for display flips to redraw the banner on the correct row
     globalState.areDisplayRowsFlipped.addOnChangeCallback((context) => {
-      if (!this.channelTextManagers[0].isParameterChannelRelated) {
-        const trackName = globalState.selectedTrackName.get(context);
-        const pageName = globalState.activeEncoderPageName.get(context);
-        this.drawGlobalBanner(context, trackName, pageName);
-      }
+      this.redrawBanner(context);
     });
+
+    // Listen for banner suffix changes (e.g. " - Insert 3" on the plugin page)
+    globalState.activeEncoderPageBannerSuffix.addOnChangeCallback((context) => {
+      this.redrawBanner(context);
+    });
+  }
+
+  private redrawBanner(context: MR_ActiveDevice) {
+    if (this.channelTextManagers[0].isParameterChannelRelated) {
+      return;
+    }
+    const trackName =
+      this.globalState.selectedTrackName.get(context) +
+      this.globalState.activeEncoderPageBannerSuffix.get(context);
+    const pageName = this.globalState.activeEncoderPageName.get(context);
+    this.drawGlobalBanner(context, trackName, pageName);
   }
 
   public drawGlobalBanner(context: MR_ActiveDevice, leftText: string, rightText: string) {
