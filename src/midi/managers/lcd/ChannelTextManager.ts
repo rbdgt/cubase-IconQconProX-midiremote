@@ -72,7 +72,7 @@ export class ChannelTextManager {
   private meterPeakLevel = new ContextVariable("");
   private faderParameterValue = new ContextVariable("");
   private faderParameterName = new ContextVariable("");
-  private supplementaryOverride = new ContextVariable<string | null>(null);
+  private parameterValueDisplaySuppressed = new ContextVariable(false);
   private isFaderTouched = new ContextVariable(false);
   private isFaderParameterDisplayed = new ContextVariable(false);
   public isParameterChannelRelated = true;
@@ -175,24 +175,25 @@ export class ChannelTextManager {
 
   private updateSupplementaryInfo(context: MR_ActiveDevice) {
     if (this.hasSecondaryScribbleStrips) {
-      var overrideText = this.supplementaryOverride.get(context);
-      var textToShow = overrideText !== null
-        ? overrideText
-        : this.isFaderParameterDisplayed.get(context)
-          ? this.faderParameterValue.get(context)
-          : this.meterPeakLevel.get(context);
+      var textToShow = this.isFaderParameterDisplayed.get(context)
+        ? this.faderParameterValue.get(context)
+        : this.meterPeakLevel.get(context);
 
       this.sendText(context, 3, this.centerString(textToShow));
     }
   }
 
   /**
-   * Shows a fixed text in the supplementary (lower secondary) row of this channel until cleared
-   * with `null`. Used e.g. by the Plug-In page to keep a control's value visible below its name.
+   * Suppresses value popups (host display value changes) for this channel while enabled, so the
+   * parameter name stays in the scribble strip. Used by the Plug-In page's UI scaling encoder, whose
+   * host value is an unassigned dummy whose value text is meaningless.
    */
-  public setSupplementaryOverride(context: MR_ActiveDevice, text: string | null) {
-    this.supplementaryOverride.set(context, text);
-    this.updateSupplementaryInfo(context);
+  public setParameterValueDisplaySuppressed(context: MR_ActiveDevice, suppressed: boolean) {
+    this.parameterValueDisplaySuppressed.set(context, suppressed);
+    if (suppressed) {
+      this.localValueDisplayMode.set(context, LocalValueDisplayMode.Disabled);
+      this.updateNameValueDisplay(context);
+    }
   }
 
   setParameterNameBuilder(builder?: EncoderParameterNameBuilder) {
@@ -219,6 +220,9 @@ export class ChannelTextManager {
   }
 
   onParameterDisplayValueChange(context: MR_ActiveDevice, value: string) {
+    if (this.parameterValueDisplaySuppressed.get(context)) {
+      return;
+    }
     var now = performance.now();
     this.lastParameterValueChangeTime = now;
     this.parameterValue.set(context, this.centerString(this.abbreviateString(this.stripNonAsciiCharacters(value))));

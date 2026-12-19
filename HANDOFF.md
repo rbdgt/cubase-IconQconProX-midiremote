@@ -12,13 +12,11 @@ are recorded in `docs/api-1.3-opportunities.md`, and the **Plug-In encoder page 
 ` - Insert N` banner suffix and scrub-wheel bank paging (merged into `main`). The **UI scaling
 control (`feat/ui-scaling-control`, 2026-12-19)** followed — XS encoder 8 on the Plug-In page turns
 Cubase's UI scaling (`Windows` / `User Interface Scaling: Increase|Decrease`) and shows the step
-value in the strip. Hardware testing uncovered four pitfalls so far: skipping the dummy binding left
-the previous page's Pan binding active (build 2); build 3 (`F91F36D9…CD92`) crashed the mapping by
-*reading* `mEncoderValue.mOnProcessValueChange` back (Cubase throws `DukValue is uninitialized`);
-build 4's host-bound encoder value gave no per-detent feedback on the Plug-In page; build 5
-(`13C1477B…A738`) decodes the raw CC 23 with a `RelativeSignedBitCCHandler` shadow variable (the
-jog-wheel mechanism) — awaiting final validation and merge. Next: verify on hardware, then pick the
-first 1.3-based feature — see **NEXT STEP (immediate)**.
+value in the strip. Hardware testing worked through the pitfalls (see bug log P6/hardware table); the
+working build 6 (`64E800A9…E577`) uses the raw CC 23 shadow handler with `reportSubSteps` (one step
+per detent), shows only a static `Scale` label (no value/counter, no popup; lower strip row is the
+normal meter again) and awaits final confirmation before merging. Next: confirm on hardware, then
+pick the first 1.3-based feature — see **NEXT STEP (immediate)**.
 
 ## TL;DR status
 
@@ -71,29 +69,30 @@ first 1.3-based feature — see **NEXT STEP (immediate)**.
   on) the jog wheel pages the banks and Jog/Nudge commands are disabled on that page ("Jog Wheel
   Overridden" sub page). No page counter — the API has no page count/index (bug log P1). Findings:
   `docs/api-1.3-opportunities.md` § "Plug-In encoder page findings", bug log P1–P5.
-- **UI scaling control (`feat/ui-scaling-control`, 2026-12-19, rebuilt as `13C1477B…A738`,
-  371 733 bytes):** on the Plug-In page the **XS encoder 8 (track 8)** adjusts Cubase's UI scaling.
+- **UI scaling control (`feat/ui-scaling-control`, 2026-12-19, build 6 `64E800A9…E577`,
+  371 709 bytes):** on the Plug-In page the **XS encoder 8 (track 8)** adjusts Cubase's UI scaling.
   Cubase's key commands `Windows` / `User Interface Scaling: Increase` and `Decrease` are bound to
   hidden surface custom value variables (`uiScaleIncreaseTrigger` / `uiScaleDecreaseTrigger`) and
   pulsed from `focusedInsertEffect.enhanceMapping` (set 1 → reset 0 after 75 ms, 150 ms step
   spacing), because command bindings cannot be triggered programmatically (bug log P6) — the pulse
-  itself is hardware-proven (Cubase scales). Input: a `RelativeSignedBitCCHandler` shadow variable
-  bound to the XS encoder 8's raw CC 23 on the extender input port (same mechanism as the jog wheel
-  on CC 60) → one step per detent. The Plug-In page keeps the normal dummy ("unassigned host value")
-  binding for encoder 8, so it has no host side effect. Build history: `683B3AC3…0536` shadow
-  variable + old 0→1 pulse (no effect, pulse was wrong); `C92883CD…4667` skipped the dummy binding,
-  which made Cubase 16 keep the previous page's **Pan** binding active (encoder 8 kept panning
-  channel 8); `F91F36D9…CD92` read `mOnProcessValueChange` back to chain the LED callback → throws
-  `DukValue is uninitialized` during load and aborted the mapping mid-way (lost names, insert
-  stepping, plugin page buttons, strip-fx page); `6B72A468…907E` used the host-bound
-  `mEncoderValue` callback → only fired in bursts on that page (overshoot, directions fighting).
-  Stage logs: `[ui-scale] setup: …`, `[ui-scale] plugin page activated …`, `[ui-scale] cc ±n
-  (active=…)`, `[ui-scale] step …`, `[ui-scale] pulse increase|decrease #n`. The strip shows
-  `Scale` (primary strip name row) and `Scl+n` in the supplementary (second) strip row (steps since
-  script load — Cubase exposes neither the current scaling nor a host value), plus the usual value
-  popup on turn. `Device.surface` is now exposed; `EncoderMappingDependencies` gained `devices`.
-  **Awaiting hardware validation** (step per detent, direction, whether plugin windows scale too)
-  — see bug log hardware table.
+  is hardware-proven (Cubase scales). Input: a `RelativeSignedBitCCHandler` shadow variable bound to
+  the XS encoder 8's raw CC 23 on the extender input port with `{ reportSubSteps: true }` — the
+  host's relative decode gives ~half a step per detent, so sub-step differences are reported and
+  every event counts at least one step → **one scaling step per detent**. The Plug-In page keeps
+  the normal dummy ("unassigned host value") binding for encoder 8, so it has no host side effect.
+  Display: only a static `Scale` label in the primary strip; value popups for that channel are
+  suppressed while the Plug-In page is active
+  (`ChannelTextManager.setParameterValueDisplaySuppressed`), so the lower strip row shows the
+  normal meter again (the earlier `Scl+n` / popup counter was dropped — it did not reflect the real
+  scaling). Build history: `683B3AC3…0536` shadow variable + old 0→1 pulse (no effect);
+  `C92883CD…4667` skipped the dummy binding → Pan binding of the previous page stayed active;
+  `F91F36D9…CD92` read `mOnProcessValueChange` back → `DukValue is uninitialized`, aborted the
+  mapping mid-way; `6B72A468…907E` host-bound `mEncoderValue` callback → only fired in bursts;
+  `13C1477B…A738` shadow CC handler → worked, two detents per step. Logs: `[ui-scale] setup: …`,
+  `[ui-scale] plugin page activated`, `[ui-scale] cc ±n (diff=…, active=…)`, `[ui-scale] pulse
+  increase|decrease #n`. `Device.surface` is now exposed; `EncoderMappingDependencies` gained
+  `devices`. **Awaiting final confirmation** (one step per detent, no value display, lower strip
+  row restored) — see bug log hardware table.
 - **Hardware-validated 2026-12-09 (Cubase 16):** v2 == original in behaviour. Sign-off in
   `docs/prox-functionality-checklist.md` §16 and `docs/prox-bug-log.md`.
 
@@ -239,19 +238,18 @@ first 1.3-based feature — see **NEXT STEP (immediate)**.
 
 ## NEXT STEP (immediate)
 
-**Re-validate the UI scaling control on hardware (`feat/ui-scaling-control`, rebuilt `13C1477B…A738`,
-deployed):** test results so far: build 1 (`683B3AC3…0536`) did nothing (old pulse); build 2
-(`C92883CD…4667`) kept encoder 8 bound to Pan (dummy binding skipped); build 3 (`F91F36D9…CD92`)
-broke the whole mapping by reading `mOnProcessValueChange` back (DukValue error); build 4
-(`6B72A468…907E`) restored everything and the 1→0 pulse **does scale Cubase**, but input came from
-the host-bound dummy value (only bursts → overshoot, directions fighting). Build 5 decodes raw CC 23
-with a `RelativeSignedBitCCHandler` shadow variable (like the jog wheel). Reload scripts, open the
-Cubase Script Console (*Log Messages*), load the Plug-In page on a track with a plugin and turn XS
-encoder 8: expect `[ui-scale] setup: …` after reload, `[ui-scale] plugin page activated …`,
-`[ui-scale] cc +1 (active=true)` per detent, `[ui-scale] step …`, `[ui-scale] pulse increase #n`.
-Check: (1) everything else still works, (2) the encoder does not pan and one detent = one step,
-(3) Cubase scales one step per detent (if inverted, flip `up` in the `cc` handler in
-`focusedInsertEffect.enhanceMapping`), (4) `Scl+n` tracks detents. Then merge into `main`.
+**Confirm UI scaling on hardware (`feat/ui-scaling-control`, build 6 `64E800A9…E577`, deployed):**
+builds 1–4: see the bug log P6 hardware row; build 5 (`13C1477B…A738`) worked (no Pan leak, 1→0
+pulse scales Cubase) but only every second detent changed the scale, and the `Scl+n` counter/popup
+showed a meaningless value (plus the supplementary override occupied the lower strip row). Build 6:
+`RelativeSignedBitCCHandler(..., { reportSubSteps: true })` + at least one step per event → one step
+per detent; counter + popup removed; value display suppressed for the scaling channel while the
+Plug-In page is active; lower strip row shows the normal meter again; static `Scale` label kept.
+Reload scripts, open the Script Console (*Log Messages*), Plug-In page, turn XS encoder 8 slowly:
+expect `[ui-scale] cc +1 (diff=…, active=true)` then `[ui-scale] pulse increase #n` per detent.
+Check: (1) one scaling step per detent in both directions, (2) strip shows `Scale` and no value
+changes on turn, (3) the lower scribble row shows the channel's meter again, (4) the encoder does
+not pan. Then merge into `main`.
 
 The Plug-In encoder page round is done and merged (`feat/plugin-slot-switch`, 2026-12-19): insert
 slot stepping from the controller, banner ` - Insert N`, scrub-wheel parameter-bank paging, bank
@@ -360,16 +358,19 @@ into `main`.
   `MR_DeviceSurface` (`Device.surface` now exposes it) and are pulsed with `setProcessValue(1)` →
   reset to `0` after 75 ms (150 ms step spacing) from `timerUtils` timers (proven on hardware).
   Input is a `RelativeSignedBitCCHandler` shadow variable bound to the XS encoder 8's raw CC 23 on
-  the extender input port (same as the jog wheel on CC 60) — **do not** read or wrap
-  `mEncoderValue.mOnProcessValueChange` (host callback slot: reading back throws `DukValue is
-  uninitialized` and aborts the script load mid-way — build 3), and the host-bound dummy value does
-  not give per-detent feedback on the Plug-In page (build 4: bursts, overshoot). Do **not** skip the
-  Plug-In page's dummy ("unassigned") value binding for that encoder — on Cubase 16 the previously
-  active subpage's binding (Pan) then stays active and encoder 8 keeps panning channel 8 (build 2).
-  `npm run verify` throws if the bundle reads a surface callback slot while loading (mock models the
-  DukValue error). Cubase does not expose the scaling value or a host value for it (bug log P6) —
-  the strip shows a relative step counter. `[ui-scale]` stage logs go to the Script Console *Log
-  Messages* tab.
+  the extender input port with `{ reportSubSteps: true }` (the host's relative decode gives ~half a
+  step per detent; report sub-step differences and count `Math.max(1, |integerDifference|)` per
+  event → one step per detent). **Do not** read or wrap `mEncoderValue.mOnProcessValueChange`
+  (host callback slot: reading back throws `DukValue is uninitialized` and aborts the script load
+  mid-way — build 3), and the host-bound dummy value gives no per-detent feedback on the Plug-In
+  page (build 4: bursts, overshoot). Do **not** skip the Plug-In page's dummy ("unassigned") value
+  binding for that encoder — on Cubase 16 the previously active subpage's binding (Pan) then stays
+  active and encoder 8 keeps panning channel 8 (build 2). Display: static `Scale` label only;
+  `ChannelTextManager.setParameterValueDisplaySuppressed(context, true)` while the page is active
+  (suppresses host dummy value popups; the lower strip row is the normal meter). `npm run verify`
+  throws if the bundle reads a surface callback slot while loading (mock models the DukValue error).
+  Cubase does not expose the scaling value or a host value for it (bug log P6) — no value is shown.
+  `[ui-scale]` stage logs go to the Script Console *Log Messages* tab.
 - **Bug fixes changed the emitted mapping counts on purpose:** the fader-touch `Mixer » Meters: Reset`
   bindings are gone (2 fewer `makeCommandBinding`). Don't "restore parity" against the baseline.
 

@@ -198,16 +198,15 @@ assignments leave it blank.
   software blinking was prototyped too — it works as a plain blink (steady ~4.6 Hz via
   `page.mOnIdle`), but Cubase's idle clocks are too slow for a dim illusion. Full write-up +
   blinking recipe: `docs/led-blink-findings.md`.
-- [ ] UI scaling value display is a step counter, not a percentage: Cubase only exposes the
-  `Windows` / `User Interface Scaling: Increase` / `Decrease` commands (no host value, no current
-  scaling readable from scripts — bug log P6). On the Plug-In page the XS encoder 8 (track 8) turns
-  the scaling; the strip shows `Scale` + `Scl+n` (steps since script load) and the value popup.
-  **Verifying:** test 1 (`683B3AC3…0536`) had no effect (old pulse); test 2 (`C92883CD…4667`) kept
-  encoder 8's Pan binding active when the dummy binding was skipped; test 3 (`F91F36D9…CD92`)
-  crashed the mapping by reading `mOnProcessValueChange` back (DukValue error); test 4
-  (`6B72A468…907E`) pulsed/scaled but input only fired in bursts; build 5 (`13C1477B…A738`) decodes
-  raw CC 23 via `RelativeSignedBitCCHandler` + the proven 1→0 pulse. Awaiting re-test before
-  sign-off.
+- [ ] UI scaling has no value display: Cubase only exposes the `Windows` /
+  `User Interface Scaling: Increase` / `Decrease` commands (no host value, no current scaling
+  readable from scripts — bug log P6). On the Plug-In page the XS encoder 8 (track 8) turns the
+  scaling, one step per detent (`RelativeSignedBitCCHandler` with `reportSubSteps` on raw CC 23 +
+  1→0 command pulse). The strip shows a static `Scale` label only; value popups are suppressed for
+  that channel while the page is active and the lower strip row keeps showing the normal meter.
+  **Verifying:** builds 1–4 failed in different ways (see bug log hardware row); build 5
+  (`13C1477B…A738`) worked but two detents per step + meaningless `Scl+n`; build 6
+  (`64E800A9…E577`) fixes both — awaiting confirmation before sign-off.
 
 ## 16. Sign-off procedure (hardware)
 

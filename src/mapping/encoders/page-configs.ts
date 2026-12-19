@@ -396,7 +396,6 @@ export const focusedInsertEffect = (
       }
       // Extender encoders listen on CC 16..23 (8th encoder = CC 23).
       const xsScaleEncoderCC = 16 + 7;
-      let uiScaleStep = 0;
       let uiScaleTriggerCounter = 0;
       let uiScaleIncreaseVariable: MR_SurfaceCustomValueVariable | undefined;
       let uiScaleDecreaseVariable: MR_SurfaceCustomValueVariable | undefined;
@@ -443,9 +442,11 @@ export const focusedInsertEffect = (
         );
       };
 
-      const formatUiScaleValue = () => (uiScaleStep >= 0 ? "+" : "") + uiScaleStep;
-
-      const updateUiScaleDisplay = (context: MR_ActiveDevice, showValuePopup: boolean) => {
+      // Static "Scale" label on the XS strip while the Plug-In page is active. The host-bound dummy
+      // encoder value produces meaningless display-value changes on turns, so value popups are
+      // suppressed for this channel while active (no value/counter is shown — Cubase does not expose
+      // the actual scaling value, bug log P6).
+      const setUiScaleDisplay = (context: MR_ActiveDevice, active: boolean) => {
         if (xsScaleEncoderIndex < 0) {
           return;
         }
@@ -453,10 +454,9 @@ export const focusedInsertEffect = (
         if (!textManager) {
           return;
         }
-        textManager.onParameterTitleChange(context, "UI", "Scale");
-        textManager.setSupplementaryOverride(context, "Scl" + formatUiScaleValue());
-        if (showValuePopup) {
-          textManager.onParameterDisplayValueChange(context, formatUiScaleValue());
+        textManager.setParameterValueDisplaySuppressed(context, active);
+        if (active) {
+          textManager.onParameterTitleChange(context, "UI", "Scale");
         }
       };
 
@@ -483,36 +483,31 @@ export const focusedInsertEffect = (
           Boolean(uiScaleIncreaseVariable && uiScaleDecreaseVariable),
       );
       if (scaleSurface && xsScaleEncoderDevice) {
-        const scaleHandler = new RelativeSignedBitCCHandler(scaleSurface);
+        // reportSubSteps: the host's relative decoding yields about half a step per detent, so
+        // `integerDifference` alone rounds every other detent to 0. Report all non-zero differences
+        // and count at least one step per event → one scaling step per detent.
+        const scaleHandler = new RelativeSignedBitCCHandler(scaleSurface, { reportSubSteps: true });
         scaleHandler.bindToCC(xsScaleEncoderDevice.ports.input, xsScaleEncoderCC);
-        scaleHandler.onDifferenceReceived = (context, _difference, integerDifference) => {
+        scaleHandler.onDifferenceReceived = (context, difference, integerDifference) => {
+          const active = encoderPage.isActive.get(context);
+          const up = difference > 0;
+          const steps = Math.max(1, Math.abs(integerDifference));
           console.log(
             "[ui-scale] cc " +
-              (integerDifference > 0 ? "+" : "") +
-              integerDifference +
-              " (active=" +
-              encoderPage.isActive.get(context) +
+              (up ? "+" : "-") +
+              steps +
+              " (diff=" +
+              difference.toFixed(4) +
+              ", active=" +
+              active +
               ")",
           );
-          if (integerDifference === 0 || !encoderPage.isActive.get(context)) {
+          if (difference === 0 || !active) {
             return;
           }
-          const up = integerDifference > 0;
-          const steps = Math.abs(integerDifference);
-          uiScaleStep += up ? steps : -steps;
-          console.log(
-            "[ui-scale] step " +
-              formatUiScaleValue() +
-              " (encoder " +
-              xsScaleEncoderIndex +
-              ", CC " +
-              xsScaleEncoderCC +
-              ")",
-          );
           for (let i = 0; i < steps; i++) {
             triggerUiScaleCommand(context, up, i * 0.15);
           }
-          updateUiScaleDisplay(context, true);
         };
       }
 
@@ -790,8 +785,8 @@ export const focusedInsertEffect = (
           setWheelPaging(lastMapping, scrubModeEnabled);
         }
         setBannerState(context);
-        updateUiScaleDisplay(context, false);
-        console.log("[ui-scale] plugin page activated (step=" + formatUiScaleValue() + ")");
+        setUiScaleDisplay(context, true);
+        console.log("[ui-scale] plugin page activated");
       };
 
       const originalOnDeactivated = encoderPage.onDeactivated.bind(encoderPage);
@@ -802,10 +797,11 @@ export const focusedInsertEffect = (
           removeJogOverride(lastMapping);
         }
         globalState.activeEncoderPageBannerSuffix.set(context, "");
+        setUiScaleDisplay(context, false);
         if (xsScaleEncoderIndex >= 0) {
           const textManager = mappingDependencies.channelTextManagers[xsScaleEncoderIndex];
           if (textManager) {
-            textManager.setSupplementaryOverride(context, null);
+            textManager.setParameterNameBuilder(undefined);
             textManager.onParameterTitleChange(context, " ", " ");
           }
         }
