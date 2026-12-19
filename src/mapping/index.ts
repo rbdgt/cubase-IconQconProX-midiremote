@@ -169,7 +169,7 @@ export function makeHostMapping(
       index++;
       // Unique timeout ID per step: the timer tick deletes the entry after invoking the callback,
       // which would remove a timeout re-registered under the same ID.
-      timerUtils.setTimeout(ctx, "btnTestSweep" + index, (next) => step(next), 0.4);
+      timerUtils.setTimeout(ctx, "btnTestSweep" + index, (next) => step(next), 0.8);
     };
     step(context);
   };
