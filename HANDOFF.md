@@ -34,7 +34,7 @@ first 1.3-based feature — see **NEXT STEP (immediate)**.
   `Local/icon/qcon-pro-x/icon_qcon-pro-x.js`). The old `Local/icon/qcon-pro-x-v2/` folder and the v2
   user-settings json were removed. Rename only — no binding changes (`npm run verify` 26/26 passes).
 - **Deployed:** `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` (device `iCON QCon Pro X`, build
-  `C74E5C8F…3874`, 368 106 bytes, from `main` `36d14a3` — recording-blink
+  `C50ED23E…3DB3`, 368 303 bytes, from `main` `3b8570a` — recording-blink
   feature + Plug-In encoder page round, behaviours validated iteratively on hardware 2026-12-18/19;
   the final cleanup build awaits the post-cleanup reload sanity check) is the only icon script
   installed. Previous deployed builds: `C8171EDA…D201` (349 804 bytes, `main` `3649db8`, recording
@@ -55,7 +55,7 @@ first 1.3-based feature — see **NEXT STEP (immediate)**.
   strip-8 record LED). Hardware-validated by the user ("The current script runs very well");
   findings: `docs/led-blink-findings.md`.
 - **Plug-In encoder page (2026-12-19, `feat/plugin-slot-switch` merged into `main`, deployed build
-  `C74E5C8F…3874`, 368 106 bytes):** Plug-In button = next occupied insert slot, Shift+Plug-In =
+  `C50ED23E…3DB3`, 368 303 bytes):** Plug-In button = next occupied insert slot, Shift+Plug-In =
   previous (empty slots skipped, wrap-around both ways); banner shows the plugin name and
   ` - Insert N`; XS encoders 1–3 = On/Bypass/Edit; X encoders = plugin parameters; Channel ◀ ▶
   page the parameter banks (host wraps; never `setWrapAround(false)` — bug log P5); Scrub (LED
@@ -228,7 +228,7 @@ feasible on Cubase 16.0.5):
    log P1), and `accessSlotAtIndex()` must not be used (P4).
 
 Start on a new branch off `main` (e.g. `feat/api13-…`). `probe/api13` stays local for reference.
-The Cubase folder currently holds the Plug-In page build `C74E5C8F…3874` (device `iCON QCon Pro X`).
+The Cubase folder currently holds the Plug-In page build `C50ED23E…3DB3` (device `iCON QCon Pro X`).
 ## REMAINING WORK
 
 The migration, the S1–S7/C4 bug round, the cut-over (device name `iCON QCon Pro X`), the
