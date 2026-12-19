@@ -1,5 +1,5 @@
 import { ControlSectionSurfaceElements } from "/device-configs";
-import { LedButton } from "/decorators/surface-elements/LedButton";
+import { LedButton, setAllButtonLedsForcedOn } from "/decorators/surface-elements/LedButton";
 import { makeTrackedCommandBinding } from "./commandAvailability";
 import { isJogWheelSuppressed } from "./jogWheelGate";
 import { MainDevice } from "/devices";
@@ -228,20 +228,19 @@ export function bindControlSection(
       );
     };
 
-    // Layer 1: editing tools.
-    const layer1: string[] = [
-      "Select Tool",
-      "Range Tool",
-      "Split Tool",
-      "Glue Tool",
-      "Mute Tool",
-      "Draw Tool",
-      "Zoom Tool",
-      "Next Tool",
-    ];
-    layer1.forEach((command, index) => {
-      bindFunctionButton(buttons.function[index], "Tool", command);
-    });
+    // Layer 1: F1-F4 pending exact command names; F5/F6 = track folding, F7 = automation,
+    // F8 = toggle all button LEDs forced ON / normal.
+    bindFunctionButton(buttons.function[4], "Project", "Folding: Toggle Tracks");
+    bindFunctionButton(buttons.function[5], "Project", "Folding: Toggle Selected Track");
+    bindFunctionButton(buttons.function[6], "Automation", "Show Automation");
+    if (buttons.function[7]) {
+      let ledsForcedOn = false;
+      buttons.function[7].addPressCallback((context) => {
+        ledsForcedOn = !ledsForcedOn;
+        console.log("[led-test] all button LEDs " + (ledsForcedOn ? "FORCED ON" : "restored"));
+        setAllButtonLedsForcedOn(context, ledsForcedOn);
+      });
+    }
 
     // Layer 2: Mixer visibility toggles + unfold (Expand: Channel Strip).
     const layer2: string[] = [

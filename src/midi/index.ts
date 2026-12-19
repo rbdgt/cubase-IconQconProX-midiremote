@@ -144,6 +144,20 @@ function bindChannelElements(device: Device, globalState: GlobalState, timerUtil
         channelTextManager.onParameterTitleChange(context, title1, title2);
       }
     });
+
+    // Flip mode: the faders carry the encoder parameter bindings, so their title changes must
+    // feed the primary scribble parameter name (otherwise switching view pages in Flip mode
+    // leaves the upper scribble stale).
+    channel.fader.onTitleChangeCallbacks.addCallback((context, title1, title2) => {
+      if (!globalState.isFlipModeActive.get(context)) {
+        return;
+      }
+      if (!title1 || title1.trim() === "") {
+        channelTextManager.onParameterTitleChange(context, "       ", "       ");
+      } else {
+        channelTextManager.onParameterTitleChange(context, title1, title2);
+      }
+    });
     
     channel.encoder.mEncoderValue.mOnDisplayValueChange = (context, value) => {
       if (!value || value.trim() === "") {
@@ -214,6 +228,13 @@ function bindChannelElements(device: Device, globalState: GlobalState, timerUtil
           channelTextManager.onFaderParameterValueChange(context, "       ");
         } else {
           channelTextManager.onFaderParameterValueChange(context, value);
+        }
+        if (globalState.isFlipModeActive.get(context)) {
+          if (!value || value.trim() === "") {
+            channelTextManager.onParameterDisplayValueChange(context, "       ");
+          } else {
+            channelTextManager.onParameterDisplayValueChange(context, value);
+          }
         }
       };
 

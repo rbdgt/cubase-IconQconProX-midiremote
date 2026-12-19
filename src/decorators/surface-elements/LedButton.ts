@@ -13,6 +13,18 @@ interface LedButtonOptions {
   isChannelButton?: boolean;
 }
 
+/** LED test mode: when true, every button LED message is forced to ON. */
+let allLedsForcedOn = false;
+const allLedButtons: Array<{ refreshLed: (context: MR_ActiveDevice) => void }> = [];
+
+/** Toggles LED test mode: all note-bound button LEDs permanently ON, or back to normal state. */
+export function setAllButtonLedsForcedOn(context: MR_ActiveDevice, forced: boolean) {
+  allLedsForcedOn = forced;
+  for (const button of allLedButtons) {
+    button.refreshLed(context);
+  }
+}
+
 class LedButtonDecorator {
   /**
    * Binding the button's `mSurfaceValue` to a host function may alter it to not change when the
@@ -37,6 +49,10 @@ class LedButtonDecorator {
   onSurfaceValueChange = new CallbackCollection(this.button.mSurfaceValue, "mOnProcessValueChange");
 
   sendNoteOn = (context: MR_ActiveDevice, velocity: number | boolean) => {
+    this.sendNoteOnRaw(context, allLedsForcedOn ? 1 : velocity);
+  };
+
+  private sendNoteOnRaw = (context: MR_ActiveDevice, velocity: number | boolean) => {
     if (
       this.ports &&
       typeof this.channelNumber !== "undefined" &&
@@ -44,6 +60,11 @@ class LedButtonDecorator {
     ) {
       this.ports.output.sendNoteOn(context, this.note, velocity, this.channelNumber);
     }
+  };
+
+  /** Re-sends this button's LED from its current state (or forced ON in LED test mode). */
+  refreshLed = (context: MR_ActiveDevice) => {
+    this.sendNoteOnRaw(context, allLedsForcedOn ? 1 : this.logicalOn.get(context) ? 1 : 0);
   };
 
   setLedValue = (context: MR_ActiveDevice, value: number) => {
@@ -69,6 +90,9 @@ class LedButtonDecorator {
     // button is pressed. Hence, `shadowValue` is used to make the button light up while it's
     // pressed.
     this.shadowValue.mMidiBinding.setInputPort(ports.input).bindToNote(channelNumber, note);
+    if (allLedButtons.indexOf(this) < 0) {
+      allLedButtons.push(this);
+    }
     this.shadowValue.mOnProcessValueChange = (context, newValue) => {
       if (newValue) {
         for (const callback of this.pressCallbacks) {

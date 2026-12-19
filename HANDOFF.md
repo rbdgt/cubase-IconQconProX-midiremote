@@ -21,17 +21,19 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 
 ## Current state (2026-12-19, end of day — read this first)
 
-**Active work is on local branch `feat/track-encoder-layout`** (branched off `feat/api13-quick-controls` `d4521e1`; not merged/pushed as of end of day). Deployed build: `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` SHA256 `A93B0F42…65305` (429 125 bytes); `npm run tsc` 0, `npm run verify` 26/26.
+**Active work is on local branch `feat/track-encoder-layout`** (branched off `feat/api13-quick-controls` `d4521e1`; not merged/pushed as of end of day). Deployed build: `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` SHA256 `F6AD49BF…63B39` (432 216 bytes); `npm run tsc` 0, `npm run verify` 26/26.
 
 (Note: the older sections below describe `main` up to the UI-scaling build, before this branch — this section is authoritative.)
 
+- **Pan view:** page 2 added — per-channel Monitor / MIDI Thru toggle (`mMonitorEnable`, `pageConfigs.monitor`); page 1 = pan.
+- **Flip mode:** fader title/display callbacks feed the primary scribble parameter name/value in flip mode + page activation calls `ChannelTextManager.refresh`, fixing the stale upper scribble when switching view pages in flip mode (`src/midi/index.ts`, `EncoderPage.ts`).
 - **Track view:** single page — Quick Controls 1–8 on the main X, Channel input controls (Monitor/Input Gain/Phase/Low Cut/High Cut) on XS 1–5; per-unit banner labels (`Quick Controls` X / `Channel` XS); XS 8 empty.
 - **Track-focused layouts elsewhere:** EQ/Sends/Cues/VST QC/strip effects converted (8 params on X, global/utility controls on XS); Cues page like Sends; VST QC auto-skips to Gate on non-instrument tracks via cached DirectAccess probe (also follows track changes; Instrument group shift-aware prev/next on activator buttons); Shift+view button = previous page.
 - **Jog wheel:** raw vs command outputs split (`JogWheel.ts`); `src/mapping/jogWheelGate.ts` suppresses host Jog/Nudge/Zoom while a multi-page view or the Plug-In page is active; on multi-page views SCRUB toggles wheel page scrolling (LED mirrors the gate) and the host commands never fire; Gate strip-effect parameter-bank pages are NOT included in wheel scrolling yet (P8, left as-is).
 - **SENDS button = general TAB:** `Show Next Tab` / Shift+SENDS `Show Previous Tab` via rotating 16-variable pulse pool; LED permanently lit (activation callback); host commands clamp at ends (no wrap — API limitation P7). Mouse value control mode removed (`bindMouseValueControl` deleted).
 - **XS encoder 8 TAB:** dropped everywhere (Track/EQ/STRIP/VST QC XS 8 empty) — Cubase 16 Channel Settings window tabs do not respond to any command candidate tested (P7).
 - **Empty-channel LED bug:** Mute/Solo/Record/Select LEDs cleared when a bank channel becomes unassigned and re-synced on assignment (`src/midi/index.ts` `trackTitle.mOnTitleChange`); hardware-confirmed good 2026-12-19.
-- **F-buttons (F1–F8 / layer-2 F9–F16):** IMPLEMENTED 2026-12-19, NO Shift variants (16 command bindings, `src/mapping/control.ts`): Layer 1 F1–F8 = Tools (Select/Range/Split/Glue/Mute/Draw/Zoom/Next Tool); Layer 2 F9–F16 = Mixer visibility toggles `Views: Channel Strip`, `Views: EQs`, `Views: Inserts`, `Views: Sends`, `Views: Quick Controls`, `Views: Routing`, `Views: Cue Sends` + `Expand: Channel Strip` (unfold). Awaiting hardware check; Layer 2 physical button local switching assumed.
+- **F-buttons (F1–F8 / layer-2 F9–F16):** 2026-12-19 late session, NO Shift variants: Layer 1 F5 = `Project / Folding: Toggle Tracks`, F6 = `Project / Folding: Toggle Selected Track`, F7 = `Automation / Show Automation`, F8 = toggle all button LEDs forced ON / normal (LED test mode, `setAllButtonLedsForcedOn` in `LedButton.ts`); **F1–F4 pending exact Cubase command names** (requested: mono, redline, Beat, Quant — not found in `Key Commands.xml`). Layer 2 F9–F16 unchanged = Mixer visibility toggles `Views: Channel Strip`, `Views: EQs`, `Views: Inserts`, `Views: Sends`, `Views: Quick Controls`, `Views: Routing`, `Views: Cue Sends` + `Expand: Channel Strip` (unfold).
 - **Docs:** HANDOFF, `docs/prox-bug-log.md` (P7/P8, sign-off), `docs/prox-functionality-checklist.md` (§2.4/§5/§9/§15/§16) and `docs/api-1.3-opportunities.md` updated 2026-12-19.
 
 ## TL;DR status
@@ -262,7 +264,7 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 
 ## NEXT STEP (immediate)
 
-**2026-12-19 session 2 (end of day):** the track-focused layout round and follow-ups are committed on local branch `feat/track-encoder-layout` (see "Current state" for the full list). Next immediate steps: (1) user hardware check of the latest build `A93B0F42…65305` (SENDS LED permanently lit; empty-channel LED fix already confirmed), (2) receive the user's F1–F16 command list and implement a configurable `functionButtons` table, (3) decide on merging `feat/api13-quick-controls` + `feat/track-encoder-layout` into `main` and pushing, (4) optional: investigate/fix Gate strip-bank wheel paging (P8) or remove the dead strip-bank helper code, (5) commit or gitignore `actual_surface.jpg`.
+**2026-12-19 session 2 (end of day):** the track-focused layout round and follow-ups are committed on local branch `feat/track-encoder-layout` (see "Current state" for the full list). Next immediate steps: (1) user hardware check of the latest build `F6AD49BF…63B39` (SENDS LED permanently lit; empty-channel LED fix already confirmed), (2) receive the user's F1–F16 command list and implement a configurable `functionButtons` table, (3) decide on merging `feat/api13-quick-controls` + `feat/track-encoder-layout` into `main` and pushing, (4) optional: investigate/fix Gate strip-bank wheel paging (P8) or remove the dead strip-bank helper code, (5) commit or gitignore `actual_surface.jpg`.
 
 **UI scaling control is done, merged into `main` and hardware-validated** (build 11
 `33C8884D…4EC3`, deployed): raw CC 23 via absolute binding, one scaling pulse per CC unit (one

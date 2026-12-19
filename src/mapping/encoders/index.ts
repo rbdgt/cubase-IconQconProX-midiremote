@@ -53,10 +53,11 @@ export function bindEncoders(
   };
 
   let encoderMappingConfigs: EncoderMappingConfig[] = [
-    // Pan (Defining Pan first so it is activated by default)
+    // Pan (Defining Pan first so it is activated by default): page 1 = pan per channel,
+    // page 2 = Monitor / MIDI Thru per channel (same host value `mMonitorEnable`).
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).pan,
-      pages: [pageConfigs.pan(options.resetPanOnEncoderPush)],
+      pages: [pageConfigs.pan(options.resetPanOnEncoderPush), pageConfigs.monitor],
     },
 
     // Track: single page = Quick Controls 1–8 on XS + selected-track Channel input controls

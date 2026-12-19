@@ -419,6 +419,7 @@ export class EncoderPage {
 
      // Update the channel text
       channelTextManager.updateTrackTitleDisplay(context);
+      channelTextManager.refresh(context);
     }
 
     // --- NEW LOGIC: Tell the global state the name of the new page (e.g. "EQ") ---
