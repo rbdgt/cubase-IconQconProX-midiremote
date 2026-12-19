@@ -13,13 +13,34 @@ interface LedButtonOptions {
   isChannelButton?: boolean;
 }
 
-/** LED test mode: when true, every button LED message is forced to ON. */
+/** LED test mode: when true, every control-panel (non-channel-strip) button LED is forced ON. */
 let allLedsForcedOn = false;
 const allLedButtons: Array<{ refreshLed: (context: MR_ActiveDevice) => void }> = [];
+const ledForceListeners: Array<(context: MR_ActiveDevice, forced: boolean) => void> = [];
 
-/** Toggles LED test mode: all note-bound button LEDs permanently ON, or back to normal state. */
+export const isLedForceOn = () => allLedsForcedOn;
+
+/** Listeners notified when LED test mode toggles (encoder page groups re-apply view-button LEDs). */
+export function addLedForceListener(
+  callback: (context: MR_ActiveDevice, forced: boolean) => void,
+) {
+  ledForceListeners.push(callback);
+}
+
+/**
+ * Toggles LED "dim room" mode: every control-panel button LED is forced ON, except the active
+ * view/assignment button which is inverted (selected = off/dim, unselected = on). Channel-strip
+ * buttons are excluded. Turning it off restores each button from its logical state.
+ */
 export function setAllButtonLedsForcedOn(context: MR_ActiveDevice, forced: boolean) {
   allLedsForcedOn = forced;
+  for (const listener of ledForceListeners) {
+    try {
+      listener(context, forced);
+    } catch (error) {
+      console.log("[led-test] listener failed: " + error);
+    }
+  }
   for (const button of allLedButtons) {
     button.refreshLed(context);
   }
@@ -48,8 +69,19 @@ class LedButtonDecorator {
 
   onSurfaceValueChange = new CallbackCollection(this.button.mSurfaceValue, "mOnProcessValueChange");
 
+  private forceExempt = false;
+
+  /** Allows this button (the active view button) to show OFF while LED force mode is active. */
+  setForceExempt = (exempt: boolean) => {
+    this.forceExempt = exempt;
+  };
+
+  private isForcedOn() {
+    return allLedsForcedOn && !this.options.isChannelButton && !this.forceExempt;
+  }
+
   sendNoteOn = (context: MR_ActiveDevice, velocity: number | boolean) => {
-    this.sendNoteOnRaw(context, allLedsForcedOn ? 1 : velocity);
+    this.sendNoteOnRaw(context, this.isForcedOn() ? 1 : velocity);
   };
 
   private sendNoteOnRaw = (context: MR_ActiveDevice, velocity: number | boolean) => {
@@ -64,7 +96,8 @@ class LedButtonDecorator {
 
   /** Re-sends this button's LED from its current state (or forced ON in LED test mode). */
   refreshLed = (context: MR_ActiveDevice) => {
-    this.sendNoteOnRaw(context, allLedsForcedOn ? 1 : this.logicalOn.get(context) ? 1 : 0);
+    const forced = allLedsForcedOn && !this.options.isChannelButton && !this.forceExempt;
+    this.sendNoteOnRaw(context, forced ? 1 : this.logicalOn.get(context) ? 1 : 0);
   };
 
   setLedValue = (context: MR_ActiveDevice, value: number) => {
@@ -126,20 +159,27 @@ class LedButtonDecorator {
   };
 
   private blinkWhenOn = false;
+  private blinkAlways = false;
 
   /**
    * Makes the button LED blink while it is logically on (when the LED would otherwise be solid).
    * While the button is logically off, the LED just stays off. The blinking is driven by the ticker
-   * in `/midi/ledBlink` (see `docs/led-blink-findings.md`).
+   * in `/midi/ledBlink` (see `docs/led-blink-findings.md`). With `always = true` the button blinks
+   * while logically on regardless of the recording blink gate (used for transport buttons).
    */
-  setBlinkWhenOn = (enabled: boolean) => {
+  setBlinkWhenOn = (enabled: boolean, always: boolean = false) => {
     this.blinkWhenOn = enabled;
+    this.blinkAlways = enabled && always;
     const index = blinkButtons.indexOf(this);
     if (enabled && index < 0) {
       blinkButtons.push(this);
     } else if (!enabled && index >= 0) {
       blinkButtons.splice(index, 1);
     }
+  };
+
+  getBlinkAlways = () => {
+    return this.blinkAlways;
   };
 
   getNote = () => {
@@ -174,7 +214,7 @@ class LedButtonDecorator {
    * e.g. when recording stops).
    */
   applyBlinkSolid = (context: MR_ActiveDevice) => {
-    if (!this.blinkWhenOn) {
+    if (!this.blinkWhenOn || this.blinkAlways) {
       return;
     }
     this.sendNoteOn(context, this.logicalOn.get(context) ? 1 : 0);

@@ -40,6 +40,9 @@ export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: Tim
     const start = count > 0 ? rotateOffset++ % count : 0;
     for (let i = 0; i < count; i++) {
       const button = buttons[(start + i) % count];
+      if (!button.getBlinkAlways() && !blinkGateActive) {
+        continue;
+      }
       try {
         button.applyBlinkPhase(context, phaseOn);
       } catch (error) {
@@ -48,18 +51,18 @@ export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: Tim
     }
   };
 
-  // Clock 1: toggle the phase on every `page.mOnIdle` tick.
+  // Clock 1: toggle the phase on every `page.mOnIdle` tick (always-blinking buttons such as the
+  // transport state buttons blink continuously while active; record-style buttons stay gated).
   page.mOnIdle = (context) => {
     try {
       if (!reassertStarted) {
         reassertStarted = true;
         scheduleReassert(context);
       }
-      if (blinkGateActive) {
-        phaseOn = !phaseOn;
-        applyPhaseToAll(context, "page.mOnIdle");
-      } else if (wasGateActive) {
-        // Gate turned off (recording stopped): restore the normal solid LED states.
+      phaseOn = !phaseOn;
+      applyPhaseToAll(context, "page.mOnIdle");
+      if (!blinkGateActive && wasGateActive) {
+        // Gate turned off (recording stopped): restore the normal solid LED states of gated buttons.
         const buttons = getBlinkButtons();
         for (let i = 0; i < buttons.length; i++) {
           buttons[i].applyBlinkSolid(context);
@@ -80,9 +83,7 @@ export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: Tim
       context,
       `ledBlinkReassert-${tick}`,
       (tickContext) => {
-        if (blinkGateActive) {
-          applyPhaseToAll(tickContext, "timerUtils");
-        }
+        applyPhaseToAll(tickContext, "timerUtils");
         scheduleReassert(tickContext);
       },
       0.001,

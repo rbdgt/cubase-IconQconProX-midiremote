@@ -228,8 +228,52 @@ export function bindControlSection(
       );
     };
 
-    // Layer 1: F1-F4 pending exact command names; F5/F6 = track folding, F7 = automation,
-    // F8 = toggle all button LEDs forced ON / normal.
+    // Layer 1: F1 = downmix preset cycle, F2 = Redline Monitor (Control Room insert bypass),
+    // F3 = Ruler Mode Bars+Beats ↔ Time Linear, F4 = auto quantize toggle, F5/F6 = track folding,
+    // F7 = show automation, F8 = LED dim-room mode toggle.
+    bindFunctionButton(buttons.function[0], "Control Room", "Switch: Folddown Select");
+    if (buttons.function[1]) {
+      page
+        .makeValueBinding(
+          buttons.function[1].mSurfaceValue,
+          host.mControlRoom.mMainChannel.mBypassInserts,
+        )
+        .setSubPage(regularSubPage)
+        .setTypeToggle();
+    }
+    if (buttons.function[2] && device.surface) {
+      const barsVariable = device.surface.makeCustomValueVariable("f3RulerBarsBeatsTrigger");
+      const timeVariable = device.surface.makeCustomValueVariable("f3RulerTimeTrigger");
+      page.makeCommandBinding(barsVariable, "Edit", "Ruler Mode: Bars+Beats Linear");
+      page.makeCommandBinding(timeVariable, "Edit", "Ruler Mode: Time Linear");
+      let showingTime = false;
+      let rulerPulseCounter = 0;
+      buttons.function[2].addPressCallback((context) => {
+        showingTime = !showingTime;
+        const variable = showingTime ? timeVariable : barsVariable;
+        const pulseId = ++rulerPulseCounter;
+        timerUtils.setTimeout(
+          context,
+          "f3Ruler_" + pulseId,
+          (timeoutContext) => {
+            console.log(
+              "[f3] Ruler Mode: " + (showingTime ? "Time Linear" : "Bars+Beats Linear"),
+            );
+            variable.setProcessValue(timeoutContext, 1);
+            timerUtils.setTimeout(
+              timeoutContext,
+              "f3RulerReset_" + pulseId,
+              (resetContext) => {
+                variable.setProcessValue(resetContext, 0);
+              },
+              0.075,
+            );
+          },
+          0,
+        );
+      });
+    }
+    bindFunctionButton(buttons.function[3], "MIDI Quantize", "Auto Quantize On/Off");
     bindFunctionButton(buttons.function[4], "Project", "Folding: Toggle Tracks");
     bindFunctionButton(buttons.function[5], "Project", "Folding: Toggle Selected Track");
     bindFunctionButton(buttons.function[6], "Automation", "Show Automation");
@@ -237,7 +281,9 @@ export function bindControlSection(
       let ledsForcedOn = false;
       buttons.function[7].addPressCallback((context) => {
         ledsForcedOn = !ledsForcedOn;
-        console.log("[led-test] all button LEDs " + (ledsForcedOn ? "FORCED ON" : "restored"));
+        console.log(
+          "[led-test] control-panel LEDs " + (ledsForcedOn ? "forced ON (dim-room mode)" : "restored"),
+        );
         setAllButtonLedsForcedOn(context, ledsForcedOn);
       });
     }
@@ -316,6 +362,13 @@ export function bindControlSection(
   // actually running (the LED is binary, so this is the closest a "recording" indication can get to
   // a dimmed LED — see docs/led-blink-findings.md).
   buttons.transport.record.setBlinkWhenOn(true);
+  // Transport state buttons blink while they are active (always-blinking, independent of the
+  // recording blink gate) so active vs inactive is clearly distinguishable.
+  buttons.transport.cycle.setBlinkWhenOn(true, true);
+  buttons.transport.stop.setBlinkWhenOn(true, true);
+  buttons.transport.play.setBlinkWhenOn(true, true);
+  buttons.transport.rewind.setBlinkWhenOn(true, true);
+  buttons.transport.forward.setBlinkWhenOn(true, true);
 
   // The blink gate: registered LEDs only blink while recording is actually happening, i.e. the
   // transport is running (mStart = "Indicates if transport has been started") AND record is
