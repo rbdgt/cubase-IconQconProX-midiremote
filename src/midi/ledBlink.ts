@@ -74,6 +74,11 @@ export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: Tim
             // Gate closed for this button: restore its normal solid LED state.
             button.applyBlinkSolid(context);
           }
+          if (active !== Boolean(wasBlinking[index])) {
+            console.log(
+              "[led-blink] note " + button.getNote() + " blinking -> " + active,
+            );
+          }
           wasBlinking[index] = active;
         } catch (error) {
           console.log(
