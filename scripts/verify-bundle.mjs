@@ -66,6 +66,8 @@ function createMockApi() {
     hostCalls: [],
     hostAssignments: [],
     midiOut: [],
+    /** True while the bundle builds its mapping (host callback slots must not be read back). */
+    loading: false,
   };
 
   const callCounters = new Map();
@@ -130,6 +132,7 @@ function createMockApi() {
   };
 
   const makeSurfaceValue = (kind, name) => {
+    let processValueCallback;
     const surfaceValue = {
       __kind: "surfaceValue",
       __label: `surfaceValue(${name || kind})`,
@@ -137,7 +140,6 @@ function createMockApi() {
       kind,
       value: 0,
       mMidiBinding: makeMidiBinding(),
-      mOnProcessValueChange: undefined,
       mOnDisplayValueChange: undefined,
       mOnTitleChange: undefined,
       getProcessValue: () => surfaceValue.value,
@@ -146,6 +148,26 @@ function createMockApi() {
       },
       getDisplayValue: () => "",
     };
+    // Cubase throws `Error: DukValue is uninitialized` when a script *reads* a host callback slot
+    // back (e.g. `page.mOnActivate` or `surfaceValue.mOnProcessValueChange`) during script load and
+    // aborts the mapping. Model that: reads while the bundle is loading throw, writes are fine;
+    // after loading the recorded callback can be invoked by the assertions below.
+    Object.defineProperty(surfaceValue, "mOnProcessValueChange", {
+      enumerable: true,
+      configurable: true,
+      get() {
+        if (state.loading) {
+          throw new Error(
+            "host callback slot read back during script load (mOnProcessValueChange): " +
+              "Cubase throws DukValue is uninitialized and aborts the script",
+          );
+        }
+        return processValueCallback;
+      },
+      set(callback) {
+        processValueCallback = callback;
+      },
+    });
     state.surfaceValues.push(surfaceValue);
     return surfaceValue;
   };
@@ -407,11 +429,14 @@ const sandbox = {
 
 console.log(`[verify] ${bundlePath}`);
 try {
+  mock.state.loading = true;
   vm.runInContext(code, vm.createContext(sandbox), { filename: bundlePath });
 } catch (error) {
   console.error("[verify] The bundle threw while building its mapping:");
   console.error(error);
   process.exit(1);
+} finally {
+  mock.state.loading = false;
 }
 
 // ---------------------------------------------------------------------------------------------

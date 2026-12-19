@@ -18,6 +18,22 @@ class LedPushEncoderDecorator {
 
   mOnEncoderValueTitleChange = new CallbackCollection(this.encoder.mEncoderValue, "mOnTitleChange");
 
+  private encoderValueCallbacks: Array<
+    (context: MR_ActiveDevice, value: number, diff: number) => void
+  > = [];
+
+  /**
+   * Registers a callback that runs on every `mEncoderValue` process value change, in addition to the
+   * LED ring feedback. Other modules must use this instead of touching
+   * `mEncoderValue.mOnProcessValueChange`: assigning replaces the LED ring handler, and *reading* a
+   * host callback slot back throws (`DukValue is uninitialized`) and aborts the script load.
+   */
+  addEncoderValueCallback = (
+    callback: (context: MR_ActiveDevice, value: number, diff: number) => void,
+  ) => {
+    this.encoderValueCallbacks.push(callback);
+  };
+
   bindToMidi = (ports: MidiPortPair, channelIndex: number) => {
     this.encoder.mEncoderValue.mMidiBinding
       .setInputPort(ports.input)
@@ -26,7 +42,11 @@ class LedPushEncoderDecorator {
 
     this.encoder.mPushValue.mMidiBinding.setInputPort(ports.input).bindToNote(0, 32 + channelIndex);
 
-    this.encoder.mEncoderValue.mOnProcessValueChange = (context, value) => {
+    this.encoder.mEncoderValue.mOnProcessValueChange = (
+      context: MR_ActiveDevice,
+      value: number,
+      diff: number,
+    ) => {
       const displayMode = this.displayMode.get(context);
 
       const isCenterLedOn = value === (displayMode === EncoderDisplayMode.Spread ? 0 : 0.5);
@@ -37,6 +57,10 @@ class LedPushEncoderDecorator {
         0x30 + channelIndex,
         (+isCenterLedOn << 6) + (displayMode << 4) + position,
       ]);
+
+      for (const callback of this.encoderValueCallbacks) {
+        callback(context, value, diff);
+      }
     };
 
     // Reset encoder LED ring when encoder becomes unassigned

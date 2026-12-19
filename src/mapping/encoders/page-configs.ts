@@ -463,10 +463,12 @@ export const focusedInsertEffect = (
       // `setTypeRelativeSignedBit` by LedPushEncoder.bindToMidi). On the Plug-In page the normal
       // fallback assignment binds it to the dummy "unassignedEncoderValue" host variable, so turning
       // it has no host side effect — but the surface value follows the relative encoder and fires
-      // `mOnProcessValueChange(context, value, diff)`. We chain the encoder decorator's LED-ring
-      // callback instead of replacing it. Do NOT add a second variable bound to CC 23 (first build:
-      // received nothing) and do NOT skip the dummy binding (second build: the Pan binding of the
-      // previously active page stayed active and encoder 8 kept panning channel 8).
+      // `mOnProcessValueChange(context, value, diff)`. The callback is added through
+      // `addEncoderValueCallback` (never read/replace the host callback slot: reading it back throws
+      // `DukValue is uninitialized` and aborts the script load — that broke the whole mapping in
+      // build 3 `F91F36D9…CD92`). Do NOT add a second variable bound to CC 23 (first build: received
+      // nothing) and do NOT skip the dummy binding (second build: the Pan binding of the previously
+      // active page stayed active and encoder 8 kept panning channel 8).
       const scaleEncoder =
         xsScaleEncoderIndex >= 0
           ? mappingDependencies.channelElements[xsScaleEncoderIndex]?.encoder
@@ -483,11 +485,7 @@ export const focusedInsertEffect = (
       );
       let lastScaleValue: number | undefined;
       if (scaleEncoder) {
-        const previousOnProcessValueChange = scaleEncoder.mEncoderValue.mOnProcessValueChange;
-        scaleEncoder.mEncoderValue.mOnProcessValueChange = (context, value, diff) => {
-          if (previousOnProcessValueChange) {
-            previousOnProcessValueChange(context, value, diff);
-          }
+        scaleEncoder.addEncoderValueCallback((context, value, diff) => {
           if (!encoderPage.isActive.get(context)) {
             lastScaleValue = value;
             return;
@@ -528,7 +526,7 @@ export const focusedInsertEffect = (
             triggerUiScaleCommand(context, up, i * 0.15);
           }
           updateUiScaleDisplay(context, true);
-        };
+        });
       }
 
       const setBannerState = (context: MR_ActiveDevice) => {
