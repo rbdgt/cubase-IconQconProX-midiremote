@@ -144,32 +144,43 @@ export function makeHostMapping(
     "Rewind", "Forward", "Stop", "Play", "Record",
     "DirUp", "DirDown", "DirLeft", "DirRight", "DirCenter", "Scrub",
   ];
-  const runButtonSweep = (context: MR_ActiveDevice) => {
+  const btnSweepSend = (
+    ctx: MR_ActiveDevice,
+    note: number,
+    velocity: number,
+    channel: number,
+  ) => {
+    for (const device of devices) {
+      if (device instanceof MainDevice) {
+        device.ports.output.sendNoteOn(ctx, note, velocity, channel);
+      }
+    }
+  };
+  const runNoteSweep = (
+    context: MR_ActiveDevice,
+    notes: number[],
+    interval: number,
+    tag: string,
+    labelFor: (note: number) => string,
+    onDone: (ctx: MR_ActiveDevice) => void,
+  ) => {
     let index = 0;
     const step = (ctx: MR_ActiveDevice) => {
       if (index > 0) {
-        const prevNote = 40 + index - 1;
-        for (const device of devices) {
-          if (device instanceof MainDevice) {
-            device.ports.output.sendNoteOn(ctx, prevNote, 0);
-          }
-        }
+        btnSweepSend(ctx, notes[index - 1], 0, 0);
       }
-      if (index >= controlSectionButtonLabels.length) {
-        console.log("[btn-test] sweep done");
+      if (index >= notes.length) {
+        console.log("[" + tag + "] sweep done");
+        onDone(ctx);
         return;
       }
-      const note = 40 + index;
-      console.log("[btn-test] note " + note + " = " + controlSectionButtonLabels[index]);
-      for (const device of devices) {
-        if (device instanceof MainDevice) {
-          device.ports.output.sendNoteOn(ctx, note, 1);
-        }
-      }
+      const note = notes[index];
+      console.log("[" + tag + "] " + labelFor(note));
+      btnSweepSend(ctx, note, 1, 0);
       index++;
       // Unique timeout ID per step: the timer tick deletes the entry after invoking the callback,
       // which would remove a timeout re-registered under the same ID.
-      timerUtils.setTimeout(ctx, "btnTestSweep" + index, (next) => step(next), 0.8);
+      timerUtils.setTimeout(ctx, tag + index, (next) => step(next), interval);
     };
     step(context);
   };
@@ -178,7 +189,46 @@ export function makeHostMapping(
     timerUtils.setTimeout(
       context,
       "btnTestStart",
-      (startContext) => runButtonSweep(startContext),
+      (startContext) => {
+        // Extended sweep (the 40..101 control-section sweep was run in the previous diagnostic
+        // build): all remaining notes 0..39 and 102..127, then note 82 on MIDI channels 1..15.
+        const otherNotes: number[] = [];
+        for (let n = 0; n <= 39; n++) {
+          otherNotes.push(n);
+        }
+        for (let n = 102; n <= 127; n++) {
+          otherNotes.push(n);
+        }
+        runNoteSweep(
+          startContext,
+          otherNotes,
+          0.5,
+          "btn-test2",
+          (note) => "note " + note,
+          (afterNotes) => {
+            let channel = 1;
+            const stepChannel = (cctx: MR_ActiveDevice) => {
+              if (channel > 15) {
+                console.log("[btn-test3] channel sweep done");
+                return;
+              }
+              const ch = channel++;
+              console.log("[btn-test3] note 82 channel " + ch);
+              btnSweepSend(cctx, 82, 1, ch);
+              timerUtils.setTimeout(
+                cctx,
+                "btnTest3_" + ch,
+                (nextContext) => {
+                  btnSweepSend(nextContext, 82, 0, ch);
+                  stepChannel(nextContext);
+                },
+                0.5,
+              );
+            };
+            stepChannel(afterNotes);
+          },
+        );
+      },
       2.5,
     );
   });
