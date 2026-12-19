@@ -482,13 +482,14 @@ export const focusedInsertEffect = (
           Boolean(uiScaleIncreaseVariable && uiScaleDecreaseVariable),
       );
       if (scaleSurface && xsScaleEncoderDevice) {
-        // Input: raw CC 23 via an absolute binding. The XS encoder sends CC value 1..63 for
-        // clockwise and 65..127 for counter-clockwise detents (verified on hardware: one CW detent =
-        // 1, one CCW detent = 65). The relative-signed-bit binding is unusable here: Cubase
-        // quantizes the surface process value to 1/127 steps and advances only 1/254 per detent,
-        // so it reports one event per TWO detents (no rounding can recover the lost detent). The
-        // absolute binding fires for every incoming message and maps the raw CC value to
-        // value * 127. Decode: raw 1..63 → +(raw), raw 65..127 → -(raw - 64), 0/64 ignored.
+        // Input: raw CC 23 via an absolute binding. Hardware measurement (2026-12-19, Pro XS):
+        // the XS encoder sends ONE CC message per TWO physical detents — CC value 1 for clockwise,
+        // 65 for counter-clockwise (pan on that encoder also moves every two detents; every binding
+        // on CC 23 receives the same events, so the XS itself emits them at half rate). Decode:
+        // raw 1..63 → +(raw), raw 65..127 → -(raw - 64), 0/64 ignored. To make one physical detent
+        // change the Cubase scaling by one step, each CC unit triggers TWO scaling pulses
+        // (`DETENTS_PER_CC = 2`).
+        const DETENTS_PER_CC = 2;
         const scaleRaw = scaleSurface.makeCustomValueVariable("uiScaleEncoderRaw");
         scaleRaw.mMidiBinding
           .setInputPort(xsScaleEncoderDevice.ports.input)
@@ -510,7 +511,7 @@ export const focusedInsertEffect = (
             return;
           }
           const up = delta > 0;
-          const steps = Math.abs(delta);
+          const steps = Math.abs(delta) * DETENTS_PER_CC;
           for (let i = 0; i < steps; i++) {
             triggerUiScaleCommand(context, up, i * 0.15);
           }

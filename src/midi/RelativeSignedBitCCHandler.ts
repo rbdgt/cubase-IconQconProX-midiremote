@@ -42,24 +42,12 @@ export class RelativeSignedBitCCHandler {
 
     const integerDifference = Math.round(difference * 0x7f);
 
-    if (
-      this.onDifferenceReceived &&
-      (integerDifference !== 0 || (this.options.reportSubSteps && difference !== 0))
-    ) {
-      this.onDifferenceReceived(context, difference, integerDifference, value);
+    if (integerDifference !== 0 && this.onDifferenceReceived) {
+      this.onDifferenceReceived(context, difference, integerDifference);
     }
   };
 
-  /**
-   * @param options.reportSubSteps Also report changes whose rounded `integerDifference` is 0 (raw
-   * `difference` below half a step). Needed by consumers that count one encoder detent per event:
-   * the host's relative decoding yields about half a step per detent, so rounding alone drops every
-   * other detent. Default false (jog wheel behaviour unchanged).
-   */
-  constructor(
-    private surface: MR_DeviceSurface,
-    private options: { reportSubSteps?: boolean } = {},
-  ) {
+  constructor(private surface: MR_DeviceSurface) {
     this.variable.mOnProcessValueChange = this.handleProcessValueChange;
   }
 
@@ -76,6 +64,5 @@ export interface RelativeSignedBitCCHandler {
     context: MR_ActiveDevice,
     difference: number,
     integerDifference: number,
-    value: number,
   ) => void;
 }
