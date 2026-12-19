@@ -8,7 +8,6 @@ import {
 import { EncoderDisplayMode, LedPushEncoder } from "/decorators/surface-elements/LedPushEncoder";
 import { Device, MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
-import { RelativeSignedBitCCHandler } from "/midi/RelativeSignedBitCCHandler";
 import { createElements } from "/util";
 import { jogWheelSubPages } from "../control";
 
@@ -483,58 +482,35 @@ export const focusedInsertEffect = (
           Boolean(uiScaleIncreaseVariable && uiScaleDecreaseVariable),
       );
       if (scaleSurface && xsScaleEncoderDevice) {
-        // DIAGNOSTIC PROBES (read-only, alongside the working handler):
-        // 1) absolute binding on the same CC to learn the raw CC values per detent
-        // 2) relative binding with value range 0..63 to see whether the host scales the delta
-        const absProbe = scaleSurface.makeCustomValueVariable("uiScaleProbeAbs");
-        absProbe.mMidiBinding
+        // Input: raw CC 23 via an absolute binding. The XS encoder sends CC value 1..63 for
+        // clockwise and 65..127 for counter-clockwise detents (verified on hardware: one CW detent =
+        // 1, one CCW detent = 65). The relative-signed-bit binding is unusable here: Cubase
+        // quantizes the surface process value to 1/127 steps and advances only 1/254 per detent,
+        // so it reports one event per TWO detents (no rounding can recover the lost detent). The
+        // absolute binding fires for every incoming message and maps the raw CC value to
+        // value * 127. Decode: raw 1..63 → +(raw), raw 65..127 → -(raw - 64), 0/64 ignored.
+        const scaleRaw = scaleSurface.makeCustomValueVariable("uiScaleEncoderRaw");
+        scaleRaw.mMidiBinding
           .setInputPort(xsScaleEncoderDevice.ports.input)
           .bindToControlChange(0, xsScaleEncoderCC)
           .setTypeAbsolute();
-        absProbe.mOnProcessValueChange = (_context, value) => {
-          console.log(
-            "[ui-scale] probe abs value=" +
-              value.toFixed(5) +
-              " raw=" +
-              Math.round(value * 0x7f),
-          );
-        };
-        const rangeProbe = scaleSurface.makeCustomValueVariable("uiScaleProbeR63");
-        rangeProbe.mMidiBinding
-          .setInputPort(xsScaleEncoderDevice.ports.input)
-          .bindToControlChange(0, xsScaleEncoderCC)
-          .setValueRange(0, 63)
-          .setTypeRelativeSignedBit();
-        rangeProbe.mOnProcessValueChange = (_context, value) => {
-          console.log("[ui-scale] probe r63 value=" + value.toFixed(5));
-        };
-
-        // reportSubSteps: the host's relative decoding yields about half a step per detent, so
-        // `integerDifference` alone rounds every other detent to 0. Report all non-zero differences
-        // and count at least one step per event → one scaling step per detent.
-        const scaleHandler = new RelativeSignedBitCCHandler(scaleSurface, { reportSubSteps: true });
-        scaleHandler.bindToCC(xsScaleEncoderDevice.ports.input, xsScaleEncoderCC);
-        scaleHandler.onDifferenceReceived = (context, difference, integerDifference, value) => {
+        scaleRaw.mOnProcessValueChange = (context, value) => {
+          const raw = Math.round(value * 0x7f);
+          let delta = 0;
+          if (raw >= 1 && raw <= 63) {
+            delta = raw;
+          } else if (raw >= 65 && raw <= 127) {
+            delta = -(raw - 64);
+          }
           const active = encoderPage.isActive.get(context);
-          const up = difference > 0;
-          const steps = Math.max(1, Math.abs(integerDifference));
           console.log(
-            "[ui-scale] cc " +
-              (up ? "+" : "-") +
-              steps +
-              " (value=" +
-              value.toFixed(5) +
-              ", diff=" +
-              difference.toFixed(5) +
-              ", int=" +
-              integerDifference +
-              ", active=" +
-              active +
-              ")",
+            "[ui-scale] raw=" + raw + " delta=" + delta + " (active=" + active + ")",
           );
-          if (difference === 0 || !active) {
+          if (delta === 0 || !active) {
             return;
           }
+          const up = delta > 0;
+          const steps = Math.abs(delta);
           for (let i = 0; i < steps; i++) {
             triggerUiScaleCommand(context, up, i * 0.15);
           }
