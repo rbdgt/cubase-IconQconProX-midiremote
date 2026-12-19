@@ -203,8 +203,10 @@ assignments leave it blank.
   scaling readable from scripts — bug log P6). On the Plug-In page the XS encoder 8 (track 8) turns
   the scaling; the strip shows `Scale` + `Scl+n` (steps since script load) and the value popup.
   **Verifying:** first hardware test (`683B3AC3…0536`) had no effect (the shadow CC 23 binding got
-  no input); rebuild `C92883CD…4667` reads the encoder's own `mEncoderValue` and logs each stage
-  (`[ui-scale] …`) to the Script Console — awaiting re-test before sign-off.
+  no input); build 2 (`C92883CD…4667`) kept encoder 8's Pan binding active when the dummy binding
+  was skipped; build 3 (`F91F36D9…CD92`) keeps the dummy binding and wraps the encoder's own
+  `mOnProcessValueChange` — logs each stage (`[ui-scale] …`) to the Script Console. Awaiting
+  re-test before sign-off.
 
 ## 16. Sign-off procedure (hardware)
 

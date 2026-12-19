@@ -12,10 +12,11 @@ are recorded in `docs/api-1.3-opportunities.md`, and the **Plug-In encoder page 
 ` - Insert N` banner suffix and scrub-wheel bank paging (merged into `main`). The **UI scaling
 control (`feat/ui-scaling-control`, 2026-12-19)** followed — XS encoder 8 on the Plug-In page turns
 Cubase's UI scaling (`Windows` / `User Interface Scaling: Increase|Decrease`) and shows the step
-value in the strip. First hardware test: no effect; the build was restructured (encoder's own
-surface value as input, no shadow CC binding, `[ui-scale]` stage logging, build `C92883CD…4667`)
-and is awaiting re-test. Next: verify it on hardware, then pick the first 1.3-based feature — see
-**NEXT STEP (immediate)**.
+value in the strip. Hardware testing uncovered two input-path pitfalls (second test: encoder kept
+panning because skipping the dummy binding left the previous page's Pan binding active); build 3
+(`F91F36D9…CD92`) restores the dummy binding and reads the encoder's own value callback — awaiting
+re-test. Next: verify it on hardware, then pick the first 1.3-based feature — see **NEXT STEP
+(immediate)**.
 
 ## TL;DR status
 
@@ -68,24 +69,26 @@ and is awaiting re-test. Next: verify it on hardware, then pick the first 1.3-ba
   on) the jog wheel pages the banks and Jog/Nudge commands are disabled on that page ("Jog Wheel
   Overridden" sub page). No page counter — the API has no page count/index (bug log P1). Findings:
   `docs/api-1.3-opportunities.md` § "Plug-In encoder page findings", bug log P1–P5.
-- **UI scaling control (`feat/ui-scaling-control`, 2026-12-19, rebuilt as `C92883CD…4667`,
-  372 250 bytes):** on the Plug-In page the **XS encoder 8 (track 8)** adjusts Cubase's UI scaling.
+- **UI scaling control (`feat/ui-scaling-control`, 2026-12-19, rebuilt as `F91F36D9…CD92`,
+  372 461 bytes):** on the Plug-In page the **XS encoder 8 (track 8)** adjusts Cubase's UI scaling.
   Cubase's key commands `Windows` / `User Interface Scaling: Increase` and `Decrease` are bound to
   hidden surface custom value variables (`uiScaleIncreaseTrigger` / `uiScaleDecreaseTrigger`) and
   pulsed from `focusedInsertEffect.enhanceMapping`, because command bindings cannot be triggered
-  programmatically (bug log P6). The input is the encoder's **own** MIDI-bound surface value
-  (`mEncoderValue`, CC 23 relative signed bit) via a `RelativeSignedBitCCHandler(scaleSurface,
-  scaleEncoder.mEncoderValue)` — the first build (`683B3AC3…0536`) used a separate shadow variable
-  bound to CC 23 and did nothing on hardware. The Plug-In page assignment for XS channel 8 now
-  sets `skipEncoderValueBinding` so the encoder value stays unbound on that page. Stage logs:
-  `[ui-scale] setup: …`, `[ui-scale] plugin page activated …`, `[ui-scale] cc turn ±n
-  (pluginPageActive=…)`, `[ui-scale] step …`, `[ui-scale] pulse increase|decrease #n`. The strip
-  shows `Scale` and, in the supplementary row, the step counter `Scl+n` (steps since script load —
-  Cubase exposes neither the current scaling nor a host value), plus the usual value popup on
-  turn. `Device.surface` is now exposed; `EncoderMappingDependencies` gained `devices`. **Awaiting
-  hardware validation** (script console logs per stage, whether the command fires, turn direction,
-  whether plugin windows scale too, supplementary-row placement on the XS) — see bug log hardware
-  table.
+  programmatically (bug log P6). The input is the encoder's **own** surface value (`mEncoderValue`,
+  CC 23 relative signed bit): the Plug-In page keeps the normal dummy ("unassigned host value")
+  binding so the encoder has no host side effect, and `mOnProcessValueChange(context, value, diff)`
+  is wrapped (chaining the `LedPushEncoder` LED-ring callback) — steps come from `diff` (fallback
+  `value - lastValue`). History of the two failed builds: `683B3AC3…0536` used a shadow variable
+  bound to CC 23 (no effect); `C92883CD…4667` skipped the dummy binding, which made Cubase 16 keep
+  the previous page's **Pan** binding active (encoder 8 kept panning channel 8 and its strip showed
+  Pan). Stage logs: `[ui-scale] setup: …`, `[ui-scale] plugin page activated …`, `[ui-scale] ev
+  value=… diff=… -> n`, `[ui-scale] step …`, `[ui-scale] pulse increase|decrease #n`. The strip
+  shows `Scale` and, in the supplementary (second) strip row, the step counter `Scl+n` (steps
+  since script load — Cubase exposes neither the current scaling nor a host value), plus the usual
+  value popup on turn. `Device.surface` is now exposed; `EncoderMappingDependencies` gained
+  `devices`. **Awaiting hardware validation** (does the dummy binding let `ev` fire on turning,
+  does the command fire / scale the UI, turn direction, whether plugin windows scale too) — see
+  bug log hardware table.
 - **Hardware-validated 2026-12-09 (Cubase 16):** v2 == original in behaviour. Sign-off in
   `docs/prox-functionality-checklist.md` §16 and `docs/prox-bug-log.md`.
 
@@ -231,18 +234,20 @@ and is awaiting re-test. Next: verify it on hardware, then pick the first 1.3-ba
 
 ## NEXT STEP (immediate)
 
-**Re-validate the UI scaling control on hardware (`feat/ui-scaling-control`, rebuilt `C92883CD…4667`,
-deployed):** the first build (`683B3AC3…0536`) did nothing on hardware. Reload scripts, open the
-Cubase Script Console (*Log Messages*), load the Plug-In page on a track with a plugin and turn the
-XS encoder 8 (track 8): expect `[ui-scale] setup: …` after reload, `[ui-scale] plugin page
-activated …` on entering the page, `[ui-scale] cc turn ±n (pluginPageActive=true)` on turning, then
-`[ui-scale] step …` and `[ui-scale] pulse increase|decrease #n` per step. Check: (1) Cubase's
-UI/plugin window scales, (2) clockwise = larger (if inverted, flip `up` in the
-`onDifferenceReceived` handler in `focusedInsertEffect.enhanceMapping`), (3) where `Scl+n` shows on
-the XS strip (supplementary row). Also test the key command itself with a temporary keyboard
-shortcut (Edit → Key Commands → Windows → `User Interface Scaling: Increase`): if the key command
-does nothing either, the feature is not reachable this way (record in bug log P6 and drop the
-feature). Then merge into `main`.
+**Re-validate the UI scaling control on hardware (`feat/ui-scaling-control`, rebuilt `F91F36D9…CD92`,
+deployed):** test results so far: build 1 (`683B3AC3…0536`) did nothing; build 2 (`C92883CD…4667`)
+logged `setup`/`plugin page activated`, but left the encoder bound to Pan (it kept panning channel
+8, strip top row showed Pan, `Scl+n` on the second strip row) because `skipEncoderValueBinding`
+left the previous page's binding in place; pulses only showed on hard turns. Build 3 restores the
+dummy binding and wraps the encoder's own `mOnProcessValueChange`. Reload scripts, open the Cubase
+Script Console (*Log Messages*), load the Plug-In page on a track with a plugin and turn XS encoder
+8: expect `[ui-scale] ev value=… diff=… -> ±n` per step, then `[ui-scale] step …` and `[ui-scale]
+pulse increase|decrease #n`. Check: (1) the encoder does **not** pan (strip top row shows `Scale`),
+(2) Cubase's UI scales, (3) clockwise = larger (if inverted, flip `up` in the `ev` handler in
+`focusedInsertEffect.enhanceMapping`), (4) `Scl+n` on the second strip row. Also test the key
+command itself with a temporary keyboard shortcut (Edit → Key Commands → Windows → `User Interface
+Scaling: Increase`): if the key command does nothing either, the feature is not reachable this way
+(record in bug log P6 and drop the feature). Then merge into `main`.
 
 The Plug-In encoder page round is done and merged (`feat/plugin-slot-switch`, 2026-12-19): insert
 slot stepping from the controller, banner ` - Insert N`, scrub-wheel parameter-bank paging, bank
@@ -350,11 +355,14 @@ into `main`.
   script code, so the commands are bound to hidden surface custom value variables on the shared
   `MR_DeviceSurface` (`Device.surface` now exposes it) and are pulsed with `setProcessValue(1)` →
   reset to `0` after 75 ms (150 ms step spacing) from `timerUtils` timers. Input is the XS encoder
-  8's own `mEncoderValue` (`RelativeSignedBitCCHandler(surface, existingValue)`; the Plug-In page
-  assignment sets `skipEncoderValueBinding`); do **not** re-add a shadow variable bound to the same
-  CC 23 — the first build did that and received nothing on hardware. Cubase does not expose the
-  scaling value or a host value for it (bug log P6) — the strip shows a relative step counter.
-  `[ui-scale]` stage logs go to the Script Console *Log Messages* tab.
+  8's own `mEncoderValue`, read by wrapping its `mOnProcessValueChange(context, value, diff)` (chain
+  the existing `LedPushEncoder` LED-ring callback — don't replace it; never write back to the value
+  while it is host-bound). Lessons from the two failed builds: (1) do **not** add a shadow variable
+  bound to the same CC 23 as the encoder element (build 1: no effect); (2) do **not** skip the
+  Plug-In page's dummy ("unassigned") value binding for that encoder — on Cubase 16 the previously
+  active subpage's binding (Pan) then stays active, so encoder 8 keeps panning channel 8 (build 2).
+  Cubase does not expose the scaling value or a host value for it (bug log P6) — the strip shows a
+  relative step counter. `[ui-scale]` stage logs go to the Script Console *Log Messages* tab.
 - **Bug fixes changed the emitted mapping counts on purpose:** the fader-touch `Mixer » Meters: Reset`
   bindings are gone (2 fewer `makeCommandBinding`). Don't "restore parity" against the baseline.
 

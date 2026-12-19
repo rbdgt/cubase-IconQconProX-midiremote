@@ -30,13 +30,6 @@ export interface EncoderAssignmentConfig {
   pushToggleParameterPrefix?: string;
 
   /**
-   * If true, the encoder's own surface value is not bound to a host value on the page's default
-   * sub pages. Used by the Plug-In page's XS encoder 8 (Cubase UI scaling), which reads the
-   * encoder's MIDI-driven process value directly via `mOnProcessValueChange`.
-   */
-  skipEncoderValueBinding?: boolean;
-
-  /**
    * A function that will be invoked when the encoder is pushed instead of toggling
    * `pushToggleValue`.
    */
@@ -241,12 +234,10 @@ export class EncoderPage {
       } = this.assignments[channelIndex] ?? {};
 
       // Default bindings
-      if (!this.assignments[channelIndex]?.skipEncoderValueBinding) {
-        this.makeMultiSubPageValueBinding(encoder.mEncoderValue, encoderValue, [
-          this.subPages.default,
-          this.subPages.defaultShift,
-        ]);
-      }
+      this.makeMultiSubPageValueBinding(encoder.mEncoderValue, encoderValue, [
+        this.subPages.default,
+        this.subPages.defaultShift,
+      ]);
 
       if (this.dependencies.options.enableAutoSelect) {
         this.makeMultiSubPageValueBinding(

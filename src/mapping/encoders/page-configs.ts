@@ -8,7 +8,6 @@ import {
 import { EncoderDisplayMode, LedPushEncoder } from "/decorators/surface-elements/LedPushEncoder";
 import { Device, MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
-import { RelativeSignedBitCCHandler } from "/midi/RelativeSignedBitCCHandler";
 import { createElements } from "/util";
 import { jogWheelSubPages } from "../control";
 
@@ -338,12 +337,11 @@ export const focusedInsertEffect = (
         if (channelIndex % 8 === 7) {
           // Encoder 8 on the XS adjusts the Cubase UI scaling (see enhanceMapping); the rotating
           // logic lives there, this entry only provides the fixed label shown in the strip. The
-          // default host-value binding is skipped so the encoder's own surface value stays purely
-          // MIDI-driven and its `mOnProcessValueChange` callback receives every CC 23 step.
+          // default (dummy) host-value binding must stay in place: it displaces the Pan binding of
+          // the previously active encoder page, so the encoder has no host side effect here.
           return {
             displayMode: EncoderDisplayMode.SingleDot,
             encoderParameterNameBuilder: () => "Scale",
-            skipEncoderValueBinding: true,
           };
         }
         return (
@@ -380,8 +378,9 @@ export const focusedInsertEffect = (
       // Remote API cannot execute command bindings programmatically, so the commands are bound to
       // hidden surface variables that are pulsed from here. Cubase does not expose the absolute
       // scaling value to scripts; the strip therefore counts the steps taken since script load.
-      // The encoder's own MIDI-bound surface value (`mEncoderValue`) is the input source (see
-      // below); it is not host-bound on this page (`skipEncoderValueBinding`).
+      // The encoder's own surface value (`mEncoderValue`) is the input source: on this page it is
+      // bound to the usual dummy "unassigned" host value (no host side effect), so the surface
+      // value follows the relative encoder and fires `mOnProcessValueChange`.
       let xsScaleEncoderIndex = -1;
       let xsScaleEncoderDevice: Device | undefined;
       {
@@ -461,10 +460,13 @@ export const focusedInsertEffect = (
       };
 
       // Input source: the XS encoder 8's own surface value (`mEncoderValue`, bound to CC 23 with
-      // `setTypeRelativeSignedBit` by LedPushEncoder.bindToMidi) is read directly. Earlier builds
-      // created a second shadow variable bound to the same CC 23, which may not receive input when
-      // the encoder element already owns the CC — and the encoder value itself is free because the
-      // Plug-In page assignment sets `skipEncoderValueBinding`.
+      // `setTypeRelativeSignedBit` by LedPushEncoder.bindToMidi). On the Plug-In page the normal
+      // fallback assignment binds it to the dummy "unassignedEncoderValue" host variable, so turning
+      // it has no host side effect — but the surface value follows the relative encoder and fires
+      // `mOnProcessValueChange(context, value, diff)`. We chain the encoder decorator's LED-ring
+      // callback instead of replacing it. Do NOT add a second variable bound to CC 23 (first build:
+      // received nothing) and do NOT skip the dummy binding (second build: the Pan binding of the
+      // previously active page stayed active and encoder 8 kept panning channel 8).
       const scaleEncoder =
         xsScaleEncoderIndex >= 0
           ? mappingDependencies.channelElements[xsScaleEncoderIndex]?.encoder
@@ -479,25 +481,35 @@ export const focusedInsertEffect = (
           " commandBindings=" +
           Boolean(uiScaleIncreaseVariable && uiScaleDecreaseVariable),
       );
-      if (scaleSurface && scaleEncoder) {
-        const scaleEncoderHandler = new RelativeSignedBitCCHandler(
-          scaleSurface,
-          scaleEncoder.mEncoderValue,
-        );
-        scaleEncoderHandler.onDifferenceReceived = (context, _difference, integerDifference) => {
-          if (integerDifference === 0) {
+      let lastScaleValue: number | undefined;
+      if (scaleEncoder) {
+        const previousOnProcessValueChange = scaleEncoder.mEncoderValue.mOnProcessValueChange;
+        scaleEncoder.mEncoderValue.mOnProcessValueChange = (context, value, diff) => {
+          if (previousOnProcessValueChange) {
+            previousOnProcessValueChange(context, value, diff);
+          }
+          if (!encoderPage.isActive.get(context)) {
+            lastScaleValue = value;
             return;
           }
-          const active = encoderPage.isActive.get(context);
+          let delta = typeof diff === "number" && diff !== 0 ? diff : 0;
+          if (delta === 0 && typeof lastScaleValue === "number") {
+            delta = value - lastScaleValue;
+          }
+          lastScaleValue = value;
+          let integerDifference = Math.round(delta * 0x7f);
+          if (delta !== 0 && integerDifference === 0) {
+            integerDifference = delta > 0 ? 1 : -1;
+          }
           console.log(
-            "[ui-scale] cc turn " +
-              (integerDifference > 0 ? "+" : "") +
-              integerDifference +
-              " (pluginPageActive=" +
-              active +
-              ")",
+            "[ui-scale] ev value=" +
+              value.toFixed(4) +
+              " diff=" +
+              delta.toFixed(4) +
+              " -> " +
+              integerDifference,
           );
-          if (!active) {
+          if (integerDifference === 0) {
             return;
           }
           const up = integerDifference > 0;
@@ -787,6 +799,7 @@ export const focusedInsertEffect = (
       const originalOnActivated = encoderPage.onActivated.bind(encoderPage);
       encoderPage.onActivated = (context: MR_ActiveDevice) => {
         pageActivatedAt = performance.now();
+        lastScaleValue = undefined;
         originalOnActivated(context);
         if (lastMapping) {
           applyJogOverride(lastMapping);
