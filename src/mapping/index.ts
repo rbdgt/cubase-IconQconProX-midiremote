@@ -42,8 +42,10 @@ export function makeHostMapping(
   // least one banked channel is soloed, and its LED is lit while Shift is held or a solo is
   // active. Note: only channels currently in the mixer bank are observable via `mValue.mSolo`.
   const channelSoloStates: boolean[] = [];
+  const channelSoloSurfaceValues: MR_SurfaceValue[] = [];
   let anyChannelSoloed = false;
   const updateSoloDefeatLed = (context: MR_ActiveDevice) => {
+    const previousAny = anyChannelSoloed;
     anyChannelSoloed = false;
     for (let i = 0; i < channelSoloStates.length; i++) {
       if (channelSoloStates[i]) {
@@ -51,12 +53,45 @@ export function makeHostMapping(
         break;
       }
     }
+    if (previousAny !== anyChannelSoloed) {
+      console.log("[solo] anyChannelSoloed -> " + anyChannelSoloed);
+    }
     const ledOn = anyChannelSoloed || Boolean(globalState.isShiftModeActive.get(context));
     for (const device of devices) {
       if (device instanceof MainDevice) {
         device.controlSectionElements.buttons.utility.soloDefeat.setLedValue(context, ledOn ? 1 : 0);
       }
     }
+  };
+
+  // Solo state polling: reads the bound solo surface values directly (robust against host value
+  // callbacks not firing for `mSolo`).
+  const pollSoloStates = (context: MR_ActiveDevice) => {
+    timerUtils.setTimeout(
+      context,
+      "soloStatePoll",
+      (pollContext) => {
+        let changed = false;
+        for (let i = 0; i < channelSoloSurfaceValues.length; i++) {
+          const surfaceValue = channelSoloSurfaceValues[i];
+          let value = false;
+          try {
+            value = Boolean(surfaceValue.getProcessValue(pollContext));
+          } catch (error) {
+            value = false;
+          }
+          if (Boolean(channelSoloStates[i]) !== value) {
+            channelSoloStates[i] = value;
+            changed = true;
+          }
+        }
+        if (changed) {
+          updateSoloDefeatLed(pollContext);
+        }
+        pollSoloStates(pollContext);
+      },
+      0.12,
+    );
   };
 
   const mixerBankChannels = devices
@@ -83,12 +118,19 @@ export function makeHostMapping(
     // Solo state for the Solo-button blink: the bound surface value changes whenever the channel's
     // solo state changes (host -> surface and button presses); the host value callback is kept as
     // an additional trigger.
+    channelSoloSurfaceValues[channelIndex] = buttons.solo.mSurfaceValue;
     buttons.solo.onSurfaceValueChange.addCallback((context, value) => {
       channelSoloStates[channelIndex] = Boolean(value);
+      if (value) {
+        console.log("[solo] surface cb ON idx=" + channelIndex);
+      }
       updateSoloDefeatLed(context);
     });
     channel.mValue.mSolo.mOnProcessValueChange = (context, _mapping, value) => {
       channelSoloStates[channelIndex] = Boolean(value);
+      if (value) {
+        console.log("[solo] host cb ON idx=" + channelIndex);
+      }
       updateSoloDefeatLed(context);
     };
     page.makeValueBinding(buttons.mute.mSurfaceValue, channel.mValue.mMute).setTypeToggle();
@@ -122,6 +164,10 @@ export function makeHostMapping(
     }
   }
   globalState.isShiftModeActive.addOnChangeCallback((context) => {
+    updateSoloDefeatLed(context);
+  });
+  lifecycleCallbacks.addActivationCallback((context) => {
+    pollSoloStates(context);
     updateSoloDefeatLed(context);
   });
 
