@@ -34,7 +34,7 @@ first 1.3-based feature — see **NEXT STEP (immediate)**.
   `Local/icon/qcon-pro-x/icon_qcon-pro-x.js`). The old `Local/icon/qcon-pro-x-v2/` folder and the v2
   user-settings json were removed. Rename only — no binding changes (`npm run verify` 26/26 passes).
 - **Deployed:** `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` (device `iCON QCon Pro X`, build
-  `551B3912…2AF5`, 373 237 bytes, from `main` `e35a163` — recording-blink
+  `712A1B98…AEC5`, 364 052 bytes, from `main` `715836b` — recording-blink
   feature + Plug-In encoder page round, behaviours validated iteratively on hardware 2026-12-18/19;
   the final cleanup build awaits the post-cleanup reload sanity check) is the only icon script
   installed. Previous deployed builds: `C8171EDA…D201` (349 804 bytes, `main` `3649db8`, recording
@@ -55,14 +55,13 @@ first 1.3-based feature — see **NEXT STEP (immediate)**.
   strip-8 record LED). Hardware-validated by the user ("The current script runs very well");
   findings: `docs/led-blink-findings.md`.
 - **Plug-In encoder page (2026-12-19, `feat/plugin-slot-switch` merged into `main`, deployed build
-  `551B3912…2AF5`, 373 237 bytes):** Plug-In button = next occupied insert slot, Shift+Plug-In =
+  `712A1B98…AEC5`, 364 052 bytes):** Plug-In button = next occupied insert slot, Shift+Plug-In =
   previous (empty slots skipped, wrap-around both ways); banner shows the plugin name and
   ` - Insert N`; XS encoders 1–3 = On/Bypass/Edit; X encoders = plugin parameters; Channel ◀ ▶
   page the parameter banks (host wraps; never `setWrapAround(false)` — bug log P5); Scrub (LED
   on) the jog wheel pages the banks and Jog/Nudge commands are disabled on that page ("Jog Wheel
   Overridden" sub page). No page counter — the API has no page count/index (bug log P1). Findings:
   `docs/api-1.3-opportunities.md` § "Plug-In encoder page findings", bug log P1–P5.
-- **Solo blink (2026-12-19, `main`):** the Solo ("Deactivate All Solo", `utility.soloDefeat`) button LED is lit while Shift is held or any **banked** channel is soloed and it **blinks** (~4.6 Hz) while any banked channel is soloed. `LedButton.setBlinkWhenOn(true, gate)` now supports a per-button blink gate override; the ticker in `src/midi/ledBlink.ts` evaluates per-button gates (record buttons keep the global record gate). Solo state comes from the banked channels' `mValue.mSolo.mOnProcessValueChange` in `src/mapping/index.ts` (only channels in the current mixer bank are observable — bug log B2).
 - **Hardware-validated 2026-12-09 (Cubase 16):** v2 == original in behaviour. Sign-off in
   `docs/prox-functionality-checklist.md` §16 and `docs/prox-bug-log.md`.
 
@@ -228,7 +227,7 @@ feasible on Cubase 16.0.5):
    log P1), and `accessSlotAtIndex()` must not be used (P4).
 
 Start on a new branch off `main` (e.g. `feat/api13-…`). `probe/api13` stays local for reference.
-The Cubase folder currently holds the Plug-In page build `551B3912…2AF5` (device `iCON QCon Pro X`).
+The Cubase folder currently holds the Plug-In page build `712A1B98…AEC5` (device `iCON QCon Pro X`).
 ## REMAINING WORK
 
 The migration, the S1–S7/C4 bug round, the cut-over (device name `iCON QCon Pro X`), the

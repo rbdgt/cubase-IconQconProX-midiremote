@@ -57,7 +57,7 @@ Target hardware: **iCON QCon Pro X** (main) + optional **QCon Pro XS** extenders
   happening (blink gate on `mStart && mRecord`; ~4.6 Hz uniform via `page.mOnIdle`, see
   `docs/led-blink-findings.md`). Solid while armed but not recording / stopped.
 - [ ] LED turns off when the channel becomes unassigned.
-- [ ] Solo Defeat LED reflects solo state `[API]` (no host value — see bug log).
+- [ ] Solo Defeat LED reflects solo state `[API/HW]` — no host value, and the button LED is not MIDI-controllable (bug log B2).
 
 ### 2.5 Faders
 - [ ] Motorized fader bound to channel volume; host drives motor.
@@ -137,7 +137,7 @@ assignments leave it blank.
 - [ ] "Sends" button => mouse value control mode (see §9).
 - [ ] Project (bring to front), Mixer (open), Motor (enable/disable fader motors).
 - [ ] Modify: Undo / Redo (Shift+Undo => History), Save (Shift => Save New Version), Revert.
-- [ ] Utility: Instrument/Main => MixConsole history undo/redo; Solo Defeat (Shift => Unmute All); the Solo button LED is lit while Shift is held or any **banked** channel is soloed, and it **blinks** while any banked channel is soloed (solo state = banked channels' `mValue.mSolo`; solos on tracks outside the current bank are not visible `[API]`).
+- [ ] Utility: Instrument/Main => MixConsole history undo/redo; Solo Defeat (Shift => Unmute All) `[API/HW]` — the button's LED is not MIDI-controllable (hardware, bug log B2).
 - [ ] Edit: Edit Channel Settings (Shift => Close All Plug-in Windows).
 
 ## 9. Mouse value control mode
@@ -183,7 +183,7 @@ assignments leave it blank.
 ## 15. Known MIDI Remote API limitations (expected, not regressions)
 
 - [ ] Punch LED on Auto Punch In — no host value.
-- [ ] Solo Defeat LED in solo mode — no host value.
+- [ ] Solo Defeat LED in solo mode — no host value; the button LED is local press feedback only (not MIDI-controllable, bug log B2).
 - [ ] Channel visibility presets don't retarget bank assignments.
 - [ ] Mouse value mode: encoder LED ring not single-dot.
 - [ ] "Track" assignment lacks input/output bus pages; "Send" lacks bus page; Pan lacks vertical pan.
@@ -216,7 +216,7 @@ When the unit is available, for the migrated Pro X vs the current build:
 | 2026-12-09 | Pro X v2 — `iCON QCon Pro X v2`, `Local/icon/qcon-pro-x-v2/`, SHA256 `D2A4EE2E…0A4C`, Cubase 16 | **Passed.** The v2 behaves exactly like the original script, including the pre-existing issues (same bugs, no new ones). No migration regressions. The pre-existing bugs become the next work item; the original `Local/icon/qcon_pro_x/` can be retired when convenient. |
 | 2026-12-14 | Pro X v2, SHA256 `6DD0EE03…2C9B` (bug-fix build: S2–S5, C4) | **Passed on hardware** (Cubase 16): S2–S5/C4 confirmed good; both surfaces (Pro X + QCon Pro XS extender) work. The extender-input scare (bug log S7) was stale Cubase MIDI Remote state, resolved by a clean re-detect (no code change). Cut-over: device renamed back to `iCON QCon Pro X` (build `59B70C56…DB82B`, rename only), exported to `Local/icon/qcon-pro-x/` — see `docs/prox-bug-log.md` hardware validation table. |
 | 2026-12-18 | `main` `3649db8`, SHA256 `C8171EDA…D201` (recording-blink feature: Record + record-enable LEDs) | **Passed on hardware** (Cubase 16, Pro X + QCon Pro XS): Record button and armed record-enable LEDs blink only while recording is actually happening (`mStart && mRecord`), solid/off otherwise; XS strip-8 record LED quirk mitigated (duplicate sends + rotated order + timerUtils re-assert). User: "The current script runs very well." |
-| 2026-12-19 | `main` `e35a163`, SHA256 `551B3912…2AF5` (Plug-In page: insert-slot stepping, banner ` - Insert N`, scrub-wheel bank paging) | **Validated iteratively on hardware** (Cubase 16, Pro X + Pro XS): Plug-In/Shift+Plug-In step through occupied insert slots with wrap-around both ways; banner shows plugin name + ` - Insert N`; XS encoders 1–3 ON/BYPASS/EDIT, X encoders plugin parameters; Channel ◀ ▶ page the banks (host wrap at the ends — `setWrapAround(false)` removed, bug log P5); Scrub enabled → jog wheel pages the banks (Nudge/Jog disabled on the page). Page counter/page-count display dropped by decision (API exposes none; blocked in the Remote Control Editor — bug log P1). Final cleanup build awaiting the post-cleanup reload sanity check. |
+| 2026-12-19 | `main` `715836b`, SHA256 `712A1B98…AEC5` (Plug-In page: insert-slot stepping, banner ` - Insert N`, scrub-wheel bank paging) | **Validated iteratively on hardware** (Cubase 16, Pro X + Pro XS): Plug-In/Shift+Plug-In step through occupied insert slots with wrap-around both ways; banner shows plugin name + ` - Insert N`; XS encoders 1–3 ON/BYPASS/EDIT, X encoders plugin parameters; Channel ◀ ▶ page the banks (host wrap at the ends — `setWrapAround(false)` removed, bug log P5); Scrub enabled → jog wheel pages the banks (Nudge/Jog disabled on the page). Page counter/page-count display dropped by decision (API exposes none; blocked in the Remote Control Editor — bug log P1). Final cleanup build awaiting the post-cleanup reload sanity check. |
 
 ## 17. Migration notes (implementation hints, not requirements)
 
