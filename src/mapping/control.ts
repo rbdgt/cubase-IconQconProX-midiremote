@@ -361,14 +361,16 @@ export function bindControlSection(
   // The Record button LED blinks while recording is active — but only while the transport is
   // actually running (the LED is binary, so this is the closest a "recording" indication can get to
   // a dimmed LED — see docs/led-blink-findings.md).
-  buttons.transport.record.setBlinkWhenOn(true);
-  // Transport state buttons blink while they are active (always-blinking, independent of the
-  // recording blink gate) so active vs inactive is clearly distinguishable.
-  buttons.transport.cycle.setBlinkWhenOn(true, true);
-  buttons.transport.stop.setBlinkWhenOn(true, true);
-  buttons.transport.play.setBlinkWhenOn(true, true);
-  buttons.transport.rewind.setBlinkWhenOn(true, true);
-  buttons.transport.forward.setBlinkWhenOn(true, true);
+  // Record blinks while recording is actually happening (recording gate); in the LED "all on"
+  // toggle mode it also blinks while simply active so it stands out from the forced-lit buttons.
+  buttons.transport.record.setBlinkWhenOn(true, "gateOrForce");
+  // Transport state buttons are solid while active normally; in the LED "all on" (dim-room) toggle
+  // mode they blink while active so active vs. merely force-lit is clearly distinguishable.
+  buttons.transport.cycle.setBlinkWhenOn(true, "forceOnly");
+  buttons.transport.stop.setBlinkWhenOn(true, "forceOnly");
+  buttons.transport.play.setBlinkWhenOn(true, "forceOnly");
+  buttons.transport.rewind.setBlinkWhenOn(true, "forceOnly");
+  buttons.transport.forward.setBlinkWhenOn(true, "forceOnly");
 
   // The blink gate: registered LEDs only blink while recording is actually happening, i.e. the
   // transport is running (mStart = "Indicates if transport has been started") AND record is

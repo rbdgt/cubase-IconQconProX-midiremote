@@ -1,4 +1,4 @@
-import { getBlinkButtons } from "/decorators/surface-elements/LedButton";
+import { getBlinkButtons, isLedForceOn } from "/decorators/surface-elements/LedButton";
 import { TimerUtils } from "/util";
 
 /**
@@ -40,7 +40,15 @@ export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: Tim
     const start = count > 0 ? rotateOffset++ % count : 0;
     for (let i = 0; i < count; i++) {
       const button = buttons[(start + i) % count];
-      if (!button.getBlinkAlways() && !blinkGateActive) {
+      const forceOn = isLedForceOn();
+      const mode = button.getBlinkMode();
+      const shouldBlink =
+        mode === "gate"
+          ? blinkGateActive
+          : mode === "forceOnly"
+            ? forceOn
+            : blinkGateActive || forceOn;
+      if (!shouldBlink) {
         continue;
       }
       try {

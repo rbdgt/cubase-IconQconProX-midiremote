@@ -13,6 +13,9 @@ interface LedButtonOptions {
   isChannelButton?: boolean;
 }
 
+/** Blink gating modes for buttons registered with `setBlinkWhenOn`. */
+export type BlinkMode = "gate" | "forceOnly" | "gateOrForce";
+
 /** LED test mode: when true, every control-panel (non-channel-strip) button LED is forced ON. */
 let allLedsForcedOn = false;
 const allLedButtons: Array<{ refreshLed: (context: MR_ActiveDevice) => void }> = [];
@@ -159,17 +162,20 @@ class LedButtonDecorator {
   };
 
   private blinkWhenOn = false;
-  private blinkAlways = false;
+  private blinkMode: BlinkMode = "gate";
 
   /**
    * Makes the button LED blink while it is logically on (when the LED would otherwise be solid).
    * While the button is logically off, the LED just stays off. The blinking is driven by the ticker
-   * in `/midi/ledBlink` (see `docs/led-blink-findings.md`). With `always = true` the button blinks
-   * while logically on regardless of the recording blink gate (used for transport buttons).
+   * in `/midi/ledBlink` (see `docs/led-blink-findings.md`). Modes:
+   *  - `"gate"`: blinks only while the recording blink gate is active (record button);
+   *  - `"forceOnly"`: blinks only while the LED "all on" (dim-room) toggle mode is active
+   *    (transport state buttons, so active vs. merely force-lit is distinguishable);
+   *  - `"gateOrForce"`: either of the two.
    */
-  setBlinkWhenOn = (enabled: boolean, always: boolean = false) => {
+  setBlinkWhenOn = (enabled: boolean, mode: BlinkMode = "gate") => {
     this.blinkWhenOn = enabled;
-    this.blinkAlways = enabled && always;
+    this.blinkMode = enabled ? mode : "gate";
     const index = blinkButtons.indexOf(this);
     if (enabled && index < 0) {
       blinkButtons.push(this);
@@ -178,8 +184,8 @@ class LedButtonDecorator {
     }
   };
 
-  getBlinkAlways = () => {
-    return this.blinkAlways;
+  getBlinkMode = () => {
+    return this.blinkMode;
   };
 
   getNote = () => {
@@ -204,9 +210,10 @@ class LedButtonDecorator {
     const velocity = phaseOn ? 1 : 0;
     // Send twice back-to-back: the XS occasionally ignores a single LED message when several
     // LEDs blink at once (observed on its strip 8 record LED) — the duplicate makes a lost
-    // toggle much less likely.
-    this.sendNoteOn(context, velocity);
-    this.sendNoteOn(context, velocity);
+    // toggle much less likely. Use the raw send so the LED force mode does not override the
+    // blink phase (active transport buttons must blink in the "all on" toggle mode).
+    this.sendNoteOnRaw(context, velocity);
+    this.sendNoteOnRaw(context, velocity);
   };
 
   /**
@@ -214,7 +221,11 @@ class LedButtonDecorator {
    * e.g. when recording stops).
    */
   applyBlinkSolid = (context: MR_ActiveDevice) => {
-    if (!this.blinkWhenOn || this.blinkAlways) {
+    if (!this.blinkWhenOn) {
+      return;
+    }
+    if (allLedsForcedOn && this.blinkMode !== "gate") {
+      // Keep blinking in the "all on" toggle mode.
       return;
     }
     this.sendNoteOn(context, this.logicalOn.get(context) ? 1 : 0);
