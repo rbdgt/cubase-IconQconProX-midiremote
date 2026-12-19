@@ -49,6 +49,9 @@ class LedButtonDecorator {
   setLedValue = (context: MR_ActiveDevice, value: number) => {
     this.ledValue.set(context, value);
     this.logicalOn.set(context, value ? 1 : 0);
+    console.log(
+      "[led] setLedValue note=" + this.note + " value=" + value + " hasPorts=" + Boolean(this.ports),
+    );
     this.sendNoteOn(context, value);
   };
 
@@ -71,6 +74,7 @@ class LedButtonDecorator {
     this.shadowValue.mMidiBinding.setInputPort(ports.input).bindToNote(channelNumber, note);
     this.shadowValue.mOnProcessValueChange = (context, newValue) => {
       if (newValue) {
+        console.log("[btn] press note " + note);
         for (const callback of this.pressCallbacks) {
           callback(context);
         }
@@ -144,6 +148,16 @@ class LedButtonDecorator {
    */
   applyBlinkPhase = (context: MR_ActiveDevice, phaseOn: boolean) => {
     if (!this.blinkWhenOn || !this.logicalOn.get(context)) {
+      if (this.blinkWhenOn) {
+        console.log(
+          "[led] blink skipped note=" +
+            this.note +
+            " blinkWhenOn=" +
+            this.blinkWhenOn +
+            " logicalOn=" +
+            this.logicalOn.get(context),
+        );
+      }
       return;
     }
     const velocity = phaseOn ? 1 : 0;

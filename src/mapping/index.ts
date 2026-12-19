@@ -128,8 +128,57 @@ export function makeHostMapping(
   globalState.isShiftModeActive.addOnChangeCallback((context) => {
     updateSoloDefeatLed(context);
   });
+  // TEMP button/LED sweep: after activation, lights every control-section button note (40..101)
+  // once in order, logging note + label so the physical layout / LED notes can be verified.
+  const controlSectionButtonLabels = [
+    "Track", "Send", "Pan", "PlugIn", "EQ", "Instrument",
+    "BankLeft", "BankRight", "ChannelLeft", "ChannelRight",
+    "Flip", "Edit", "Display", "TimeMode",
+    "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8",
+    "F9", "F10", "F11", "F12", "F13", "F14", "F15", "F16",
+    "Undo", "Redo", "Save", "Revert",
+    "Read", "Write", "Sends", "Project", "Mixer", "Motor",
+    "UtilityInstrument", "UtilityMain", "SoloDefeat", "Shift",
+    "TransportLeft", "TransportRight", "Cycle", "Punch",
+    "MarkerPrev", "MarkerAdd", "MarkerNext",
+    "Rewind", "Forward", "Stop", "Play", "Record",
+    "DirUp", "DirDown", "DirLeft", "DirRight", "DirCenter", "Scrub",
+  ];
+  const runButtonSweep = (context: MR_ActiveDevice) => {
+    let index = 0;
+    const step = (ctx: MR_ActiveDevice) => {
+      if (index > 0) {
+        const prevNote = 40 + index - 1;
+        for (const device of devices) {
+          if (device instanceof MainDevice) {
+            device.ports.output.sendNoteOn(ctx, prevNote, 0);
+          }
+        }
+      }
+      if (index >= controlSectionButtonLabels.length) {
+        console.log("[btn-test] sweep done");
+        return;
+      }
+      const note = 40 + index;
+      console.log("[btn-test] note " + note + " = " + controlSectionButtonLabels[index]);
+      for (const device of devices) {
+        if (device instanceof MainDevice) {
+          device.ports.output.sendNoteOn(ctx, note, 1);
+        }
+      }
+      index++;
+      timerUtils.setTimeout(ctx, "btnTestSweep", (next) => step(next), 0.4);
+    };
+    step(context);
+  };
   lifecycleCallbacks.addActivationCallback((context) => {
     updateSoloDefeatLed(context);
+    timerUtils.setTimeout(
+      context,
+      "btnTestStart",
+      (startContext) => runButtonSweep(startContext),
+      2.5,
+    );
   });
 
   // The main output channel ("Stereo Out"). This is the same idiom the Cubase factory scripts use:
