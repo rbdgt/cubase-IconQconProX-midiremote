@@ -1,4 +1,5 @@
 import { ControlSectionSurfaceElements } from "/device-configs";
+import { LedButton } from "/decorators/surface-elements/LedButton";
 import { makeTrackedCommandBinding } from "./commandAvailability";
 import { isJogWheelSuppressed } from "./jogWheelGate";
 import { MainDevice } from "/devices";
@@ -207,6 +208,68 @@ export function bindControlSection(
         pulseOne(context, isPrevious, isPrevious ? "Show Previous Tab" : "Show Next Tab");
       });
     }
+  }
+
+  // Function buttons F1-F8 (notes 54-61) and Layer-2 F1-F8 (notes 62-69), each with a Shift
+  // variant via the Control Buttons subpages (32 assignable slots).
+  {
+    const layer2Buttons: LedButton[] =
+      (device.customElements as { functionLayer2?: LedButton[] }).functionLayer2 ?? [];
+    const bindFunctionButton = (
+      button: LedButton | undefined,
+      shifted: boolean,
+      category: string,
+      command: string,
+    ) => {
+      if (!button) {
+        return;
+      }
+      makeTrackedCommandBinding(page, button.mSurfaceValue, category, command).setSubPage(
+        shifted ? shiftSubPage : regularSubPage,
+      );
+    };
+
+    // Layer 1: editing tools.
+    const layer1: Array<[string, string, string, string]> = [
+      ["Select Tool", "Delete Tool", "Tool", "Tool"],
+      ["Range Tool", "Trim Tool", "Tool", "Tool"],
+      ["Split Tool", "Play Tool", "Tool", "Tool"],
+      ["Glue Tool", "Drumstick Tool", "Tool", "Tool"],
+      ["Mute Tool", "Color Tool", "Tool", "Tool"],
+      ["Draw Tool", "Comp Tool", "Tool", "Tool"],
+      ["Zoom Tool", "TimeWarp Tool", "Tool", "Tool"],
+      ["Next Tool", "Previous Tool", "Tool", "Tool"],
+    ];
+    layer1.forEach(([normal, shifted, normalCategory, shiftedCategory], index) => {
+      bindFunctionButton(buttons.function[index], false, normalCategory, normal);
+      bindFunctionButton(buttons.function[index], true, shiftedCategory, shifted);
+    });
+
+    // Layer 2: MixConsole views + channel/window utilities.
+    const layer2: Array<[string, string, string, string]> = [
+      ["Mixer", "Views: Channel Strip", "Mixer", "Views: Routing"],
+      ["Mixer", "Views: EQs", "Mixer", "Views: Cue Sends"],
+      ["Mixer", "Views: Inserts", "Mixer", "Panner: Open/Close Selected"],
+      [
+        "Mixer",
+        "Views: Sends",
+        "Mixer",
+        "Insert 01: Open/Close Editor for Selected Track/Channel",
+      ],
+      ["Mixer", "Views: Quick Controls", "Window Zones", "Show/Hide Left Zone"],
+      [
+        "Mixer",
+        "Settings: Open/Close Selected",
+        "Window Zones",
+        "Show/Hide Transport Zone",
+      ],
+      ["Window Zones", "Show/Hide Lower Zone", "Window Zones", "Show Previous Page"],
+      ["Window Zones", "Show/Hide Right Zone", "Window Zones", "Show Next Page"],
+    ];
+    layer2.forEach(([nCat, nCmd, sCat, sCmd], index) => {
+      bindFunctionButton(layer2Buttons[index], false, nCat, nCmd);
+      bindFunctionButton(layer2Buttons[index], true, sCat, sCmd);
+    });
   }
 
   // Undo / History 
