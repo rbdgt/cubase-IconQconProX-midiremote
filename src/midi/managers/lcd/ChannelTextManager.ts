@@ -73,6 +73,7 @@ export class ChannelTextManager {
   private faderParameterValue = new ContextVariable("");
   private faderParameterName = new ContextVariable("");
   private parameterValueDisplaySuppressed = new ContextVariable(false);
+  private displayHidden = new ContextVariable(false);
   private isFaderTouched = new ContextVariable(false);
   private isFaderParameterDisplayed = new ContextVariable(false);
   public isParameterChannelRelated = true;
@@ -196,6 +197,21 @@ export class ChannelTextManager {
     }
   }
 
+  /**
+   * Hides the parameter name/value of this channel (shows blanks) and ignores parameter title/value
+   * updates while enabled. Used by the Quick Controls page to mask quick-control slots that are
+   * unassigned or not automatable (DirectAccess filter). Channel name/meter are not affected.
+   */
+  public setDisplayHidden(context: MR_ActiveDevice, hidden: boolean) {
+    this.displayHidden.set(context, hidden);
+    if (hidden) {
+      this.parameterName.set(context, "       ");
+      this.parameterValue.set(context, "       ");
+      this.localValueDisplayMode.set(context, LocalValueDisplayMode.Disabled);
+    }
+    this.updateNameValueDisplay(context);
+  }
+
   setParameterNameBuilder(builder?: EncoderParameterNameBuilder) {
     this.parameterNameBuilder = builder ?? ChannelTextManager.defaultParameterNameBuilder;
   }
@@ -205,6 +221,9 @@ export class ChannelTextManager {
   }
 
   onParameterTitleChange(context: MR_ActiveDevice, title1: string, title2: string) {
+    if (this.displayHidden.get(context)) {
+      return;
+    }
     this.localValueDisplayMode.set(context, LocalValueDisplayMode.Disabled);
     this.parameterName.set(
       context,
@@ -220,7 +239,7 @@ export class ChannelTextManager {
   }
 
   onParameterDisplayValueChange(context: MR_ActiveDevice, value: string) {
-    if (this.parameterValueDisplaySuppressed.get(context)) {
+    if (this.displayHidden.get(context) || this.parameterValueDisplaySuppressed.get(context)) {
       return;
     }
     var now = performance.now();

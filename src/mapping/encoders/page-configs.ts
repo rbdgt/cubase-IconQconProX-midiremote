@@ -93,18 +93,178 @@ export const highCut: EncoderPageConfig = {
   areAssignmentsChannelRelated: true,
 };
 
-export const trackQuickControls = (hostAccess: MR_HostAccess): EncoderPageConfig => ({
-  name: "Track Quick Controls",
-  assignments: (mixerBankChannel, channelIndex) => {
-    return {
-      encoderParameter:
-        hostAccess.mTrackSelection.mMixerChannel.mQuickControls.getByIndex(channelIndex),
-      displayMode: EncoderDisplayMode.SingleDot,
-      onPush: invertEncoderValueIfOneOrZero,
-    };
-  },
-  areAssignmentsChannelRelated: false,
-});
+interface QuickControlSlotInfo {
+  title: string;
+  discrete: boolean;
+  automatable: boolean;
+}
+
+/**
+ * Quick Controls of the selected track (first page of the Track group, physical "Page Up" button).
+ *
+ * Slot metadata (title, continuous/discrete, automatable) is read with DirectAccess on page
+ * activation and when the selected track changes. DirectAccess role:
+ *  - filter: quick-control slots that are unassigned or not automatable are hidden on the strips
+ *    (`ChannelTextManager.setDisplayHidden`); the encoder bindings themselves are fixed at mapping
+ *    build time, so slots cannot be compacted — only masked,
+ *  - type-aware behaviour: discrete parameters use the `Wrap` LED-ring display and toggle on push,
+ *    continuous parameters use `SingleDot` and ignore push.
+ * If DirectAccess is unavailable the page falls back to the plain host bindings.
+ */
+export const trackQuickControls = (hostAccess: MR_HostAccess): EncoderPageConfig => {
+  const slotInfos: Array<QuickControlSlotInfo | undefined> = [];
+
+  return {
+    name: "Quick Controls",
+    assignments: (_mixerChannel, channelIndex) => {
+      return {
+        encoderParameter:
+          hostAccess.mTrackSelection.mMixerChannel.mQuickControls.getByIndex(channelIndex),
+        displayMode: EncoderDisplayMode.SingleDot,
+        onPush: (context, encoder) => {
+          const info = slotInfos[channelIndex];
+          if (!info || info.discrete) {
+            invertEncoderValueIfOneOrZero(context, encoder);
+          }
+        },
+      };
+    },
+    areAssignmentsChannelRelated: false,
+
+    enhanceMapping(encoderPage, _pageGroup, mappingDependencies) {
+      const { page, globalState, timerUtils, channelElements, channelTextManagers } =
+        mappingDependencies;
+      const channelCount = channelElements.length;
+      let scanCounter = 0;
+
+      // Enumerates the selected track's Quick Controls via DirectAccess. Only called from timer
+      // callbacks (DirectAccess is not safe in host callbacks — see the insert-slot scan).
+      const scanQuickControls = (mapping: MR_ActiveMapping): boolean => {
+        try {
+          const da = page.mHostAccess.makeDirectAccess(
+            page.mHostAccess.mTrackSelection.mMixerChannel,
+          );
+          da.activate(mapping);
+          const baseId = da.getBaseObjectID(mapping);
+          const childCount = da.getNumberOfChildObjects(mapping, baseId);
+          let qcId: number | undefined;
+          for (let i = 0; i < childCount; i++) {
+            const childId = da.getChildObjectID(mapping, baseId, i);
+            const title = String(da.getObjectTitle(mapping, childId) || "");
+            const typeName = String(da.getObjectTypeName(mapping, childId) || "");
+            if (/quick\s*control/i.test(title) || /quickcontrol/i.test(typeName)) {
+              qcId = childId;
+              break;
+            }
+          }
+          if (qcId === undefined) {
+            console.log("[quick-controls] DA: no Quick Controls child object found");
+            return false;
+          }
+          const paramCount = da.getNumberOfParameters(mapping, qcId);
+          console.log(
+            "[quick-controls] DA: quick controls object has " + paramCount + " parameter(s)",
+          );
+          if (paramCount <= 0) {
+            return false;
+          }
+          for (let i = 0; i < channelCount; i++) {
+            if (i >= paramCount) {
+              slotInfos[i] = undefined;
+              continue;
+            }
+            try {
+              const tag = da.getParameterTagByIndex(mapping, qcId, i);
+              const title = String(da.getParameterTitle(mapping, qcId, tag, 64) || "").trim();
+              const typeName = String(da.getParameterProcessValueType(mapping, qcId, tag) || "");
+              const automatable = Boolean(da.isParameterAutomatable(mapping, qcId, tag));
+              slotInfos[i] = { title, discrete: /discrete/i.test(typeName), automatable };
+              console.log(
+                "[quick-controls] slot " +
+                  (i + 1) +
+                  ": " +
+                  JSON.stringify(title) +
+                  " type=" +
+                  typeName +
+                  " automatable=" +
+                  automatable,
+              );
+            } catch (error) {
+              slotInfos[i] = undefined;
+            }
+          }
+          return true;
+        } catch (error) {
+          console.log("[quick-controls] DA scan failed: " + error);
+          return false;
+        }
+      };
+
+      const applySlotInfos = (context: MR_ActiveDevice, hasInfo: boolean) => {
+        for (let i = 0; i < channelCount; i++) {
+          const info = slotInfos[i];
+          const encoder = channelElements[i]?.encoder;
+          const textManager = channelTextManagers[i];
+          if (!encoder || !textManager) {
+            continue;
+          }
+          if (!hasInfo) {
+            textManager.setDisplayHidden(context, false);
+            encoder.displayMode.set(context, EncoderDisplayMode.SingleDot);
+            continue;
+          }
+          const hidden = !info || info.title === "" || !info.automatable;
+          textManager.setDisplayHidden(context, hidden);
+          if (!hidden && info) {
+            encoder.displayMode.set(
+              context,
+              info.discrete ? EncoderDisplayMode.Wrap : EncoderDisplayMode.SingleDot,
+            );
+            textManager.onParameterTitleChange(context, "", info.title);
+          }
+        }
+      };
+
+      const scheduleScan = (context: MR_ActiveDevice) => {
+        const scanId = ++scanCounter;
+        timerUtils.setTimeout(
+          context,
+          "quickControlsScan_" + scanId,
+          (timeoutContext) => {
+            const mapping = globalState.activeMapping.get(timeoutContext);
+            if (!mapping) {
+              console.log("[quick-controls] no active mapping for DA scan");
+              return;
+            }
+            const hasInfo = scanQuickControls(mapping);
+            applySlotInfos(timeoutContext, hasInfo);
+          },
+          0.1,
+        );
+      };
+
+      const originalOnActivated = encoderPage.onActivated.bind(encoderPage);
+      encoderPage.onActivated = (context: MR_ActiveDevice) => {
+        originalOnActivated(context);
+        scheduleScan(context);
+      };
+
+      const originalOnDeactivated = encoderPage.onDeactivated.bind(encoderPage);
+      encoderPage.onDeactivated = (context: MR_ActiveDevice) => {
+        originalOnDeactivated(context);
+        for (let i = 0; i < channelCount; i++) {
+          channelTextManagers[i]?.setDisplayHidden(context, false);
+        }
+      };
+
+      globalState.selectedTrackName.addOnChangeCallback((context) => {
+        if (encoderPage.isActive.get(context)) {
+          scheduleScan(context);
+        }
+      });
+    },
+  };
+};
 
 export const eq = (hostAccess: MR_HostAccess): EncoderPageConfig => {
   const mChannelEQ = hostAccess.mTrackSelection.mMixerChannel.mChannelEQ;

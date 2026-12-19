@@ -1,4 +1,4 @@
-import { BooleanContextVariable, ObservableContextVariable } from "/util";
+import { BooleanContextVariable, ContextVariable, ObservableContextVariable } from "/util";
 
 /**
  * Declares some global context-dependent variables that (may) affect multiple devices.
@@ -19,6 +19,11 @@ export const createGlobalState = (flipDisplayRowsByDefault = false) => ({
   activeEncoderPageName: new ObservableContextVariable(""),
   /** Appended to the selected track name in the global LCD banner (e.g. " - Insert 3"). */
   activeEncoderPageBannerSuffix: new ObservableContextVariable(""),
+  /**
+   * The currently active mapping (set on `page.mOnActivate`). Needed for DirectAccess calls and the
+   * command availability report; DirectAccess itself must only be used from timer callbacks.
+   */
+  activeMapping: new ContextVariable<MR_ActiveMapping | undefined>(undefined),
 });
 
 export type GlobalState = ReturnType<typeof createGlobalState>;

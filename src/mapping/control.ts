@@ -1,4 +1,5 @@
 import { ControlSectionSurfaceElements } from "/device-configs";
+import { makeTrackedCommandBinding } from "./commandAvailability";
 import { MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { setLedBlinkGate } from "/midi/ledBlink";
@@ -110,32 +111,31 @@ export function bindControlSection(
   };
 
   // SMPTE/Beats button 
-  page.makeCommandBinding(buttons.timeMode.mSurfaceValue, "Transport", "Exchange Time Formats").setSubPage(regularSubPage);
+  makeTrackedCommandBinding(page, buttons.timeMode.mSurfaceValue, "Transport", "Exchange Time Formats").setSubPage(regularSubPage);
 
-  // Visibility Presets (Buttons 1-8) 
-  for (let i = 0; i < buttons.number.length; i++) {
-    page.makeCommandBinding(buttons.number[i].mSurfaceValue, "Channel & Track Visibility", `Channel and Rack Configuration ${i + 1}`);
-  }
+  // Visibility Presets (Buttons 1-8) were mapped to the hidden, un-MIDI-bound `buttons.number`
+  // elements (the physical buttons are bound to Layer 2 notes instead, see midi/index.ts) — those
+  // bindings were dead, so they were removed (API 1.3 candidate #1 cleanup).
 
   // Edit / Close Plugin Windows 
-  page.makeCommandBinding(buttons.edit.mSurfaceValue, "Edit", "Edit Channel Settings").setSubPage(regularSubPage);
-  page.makeCommandBinding(buttons.edit.mSurfaceValue, "Windows", "Close All Plug-in Windows").setSubPage(shiftSubPage); 
+  makeTrackedCommandBinding(page, buttons.edit.mSurfaceValue, "Edit", "Edit Channel Settings").setSubPage(regularSubPage);
+  makeTrackedCommandBinding(page, buttons.edit.mSurfaceValue, "Windows", "Close All Plug-in Windows").setSubPage(shiftSubPage); 
 
   // Undo / History 
-  page.makeCommandBinding(buttons.modify.undo.mSurfaceValue, "Edit", "Undo").setSubPage(regularSubPage); 
-  page.makeCommandBinding(buttons.modify.undo.mSurfaceValue, "Edit", "History").setSubPage(shiftSubPage);
-  page.makeCommandBinding(buttons.modify.redo.mSurfaceValue, "Edit", "Redo"); 
+  makeTrackedCommandBinding(page, buttons.modify.undo.mSurfaceValue, "Edit", "Undo").setSubPage(regularSubPage); 
+  makeTrackedCommandBinding(page, buttons.modify.undo.mSurfaceValue, "Edit", "History").setSubPage(shiftSubPage);
+  makeTrackedCommandBinding(page, buttons.modify.redo.mSurfaceValue, "Edit", "Redo"); 
 
   // Save / Save New Version 
-  page.makeCommandBinding(buttons.modify.save.mSurfaceValue, "File", "Save").setSubPage(regularSubPage); 
-  page.makeCommandBinding(buttons.modify.save.mSurfaceValue, "File", "Save New Version").setSubPage(shiftSubPage);
-  page.makeCommandBinding(buttons.modify.revert.mSurfaceValue, "File", "Revert"); 
+  makeTrackedCommandBinding(page, buttons.modify.save.mSurfaceValue, "File", "Save").setSubPage(regularSubPage); 
+  makeTrackedCommandBinding(page, buttons.modify.save.mSurfaceValue, "File", "Save New Version").setSubPage(shiftSubPage);
+  makeTrackedCommandBinding(page, buttons.modify.revert.mSurfaceValue, "File", "Revert"); 
 
   // Automation 
   page.makeValueBinding(buttons.automation.read.mSurfaceValue, host.mTrackSelection.mMixerChannel.mValue.mAutomationRead).setTypeToggle(); 
   page.makeValueBinding(buttons.automation.write.mSurfaceValue, host.mTrackSelection.mMixerChannel.mValue.mAutomationWrite).setTypeToggle(); 
-  page.makeCommandBinding(buttons.automation.project.mSurfaceValue, "Project", "Bring To Front"); 
-  page.makeCommandBinding(buttons.automation.mixer.mSurfaceValue, "Devices", "Mixer");
+  makeTrackedCommandBinding(page, buttons.automation.project.mSurfaceValue, "Project", "Bring To Front"); 
+  makeTrackedCommandBinding(page, buttons.automation.mixer.mSurfaceValue, "Devices", "Mixer");
 
   // Fader Motor Toggle 
   page.makeValueBinding(buttons.automation.motor.mSurfaceValue, page.mCustom.makeHostValueVariable("Disable/Enable Fader Motors")).mOnValueChange = (context, _mapping, value) => {
@@ -146,31 +146,31 @@ export function bindControlSection(
   });
 
   // MixConsole History Undo/Redo 
-  page.makeCommandBinding(buttons.utility.instrument.mSurfaceValue, "MixConsole History", "Undo MixConsole Step"); 
-  page.makeCommandBinding(buttons.utility.main.mSurfaceValue, "MixConsole History", "Redo MixConsole Step");
+  makeTrackedCommandBinding(page, buttons.utility.instrument.mSurfaceValue, "MixConsole History", "Undo MixConsole Step"); 
+  makeTrackedCommandBinding(page, buttons.utility.main.mSurfaceValue, "MixConsole History", "Redo MixConsole Step");
 
   // Solo Defeat / Unmute All 
-  page.makeCommandBinding(buttons.utility.soloDefeat.mSurfaceValue, "Edit", "Deactivate All Solo").setSubPage(regularSubPage); 
-  page.makeCommandBinding(buttons.utility.soloDefeat.mSurfaceValue, "Edit", "Unmute All").setSubPage(shiftSubPage);
+  makeTrackedCommandBinding(page, buttons.utility.soloDefeat.mSurfaceValue, "Edit", "Deactivate All Solo").setSubPage(regularSubPage); 
+  makeTrackedCommandBinding(page, buttons.utility.soloDefeat.mSurfaceValue, "Edit", "Unmute All").setSubPage(shiftSubPage);
 
   // Transport & Locators 
   const mTrans = host.mTransport; 
-  page.makeCommandBinding(buttons.transport.left.mSurfaceValue, "Transport", "To Left Locator").setSubPage(regularSubPage); 
-  page.makeCommandBinding(buttons.transport.left.mSurfaceValue, "Transport", "Set Left Locator").setSubPage(shiftSubPage);
-  page.makeCommandBinding(buttons.transport.right.mSurfaceValue, "Transport", "To Right Locator").setSubPage(regularSubPage); 
-  page.makeCommandBinding(buttons.transport.right.mSurfaceValue, "Transport", "Set Right Locator").setSubPage(shiftSubPage); 
+  makeTrackedCommandBinding(page, buttons.transport.left.mSurfaceValue, "Transport", "To Left Locator").setSubPage(regularSubPage); 
+  makeTrackedCommandBinding(page, buttons.transport.left.mSurfaceValue, "Transport", "Set Left Locator").setSubPage(shiftSubPage);
+  makeTrackedCommandBinding(page, buttons.transport.right.mSurfaceValue, "Transport", "To Right Locator").setSubPage(regularSubPage); 
+  makeTrackedCommandBinding(page, buttons.transport.right.mSurfaceValue, "Transport", "Set Right Locator").setSubPage(shiftSubPage); 
   
   page.makeValueBinding(buttons.transport.cycle.mSurfaceValue, mTrans.mValue.mCycleActive).setTypeToggle(); 
-  page.makeCommandBinding(buttons.transport.punch.mSurfaceValue, "Transport", "Auto Punch In");
-  page.makeCommandBinding(buttons.transport.markers.previous.mSurfaceValue, "Transport", "Locate Previous Marker"); 
-  page.makeCommandBinding(buttons.transport.markers.add.mSurfaceValue, "Transport", "Insert Marker"); 
-  page.makeCommandBinding(buttons.transport.markers.next.mSurfaceValue, "Transport", "Locate Next Marker");
+  makeTrackedCommandBinding(page, buttons.transport.punch.mSurfaceValue, "Transport", "Auto Punch In");
+  makeTrackedCommandBinding(page, buttons.transport.markers.previous.mSurfaceValue, "Transport", "Locate Previous Marker"); 
+  makeTrackedCommandBinding(page, buttons.transport.markers.add.mSurfaceValue, "Transport", "Insert Marker"); 
+  makeTrackedCommandBinding(page, buttons.transport.markers.next.mSurfaceValue, "Transport", "Locate Next Marker");
 
   // Rewind / Forward 
   page.makeValueBinding(buttons.transport.rewind.mSurfaceValue, mTrans.mValue.mRewind).setSubPage(regularSubPage); 
-  page.makeCommandBinding(buttons.transport.rewind.mSurfaceValue, "Transport", "Return to Zero").setSubPage(shiftSubPage); 
+  makeTrackedCommandBinding(page, buttons.transport.rewind.mSurfaceValue, "Transport", "Return to Zero").setSubPage(shiftSubPage); 
   page.makeValueBinding(buttons.transport.forward.mSurfaceValue, mTrans.mValue.mForward).setSubPage(regularSubPage); 
-  page.makeCommandBinding(buttons.transport.forward.mSurfaceValue, "Transport", "Goto End").setSubPage(shiftSubPage);
+  makeTrackedCommandBinding(page, buttons.transport.forward.mSurfaceValue, "Transport", "Goto End").setSubPage(shiftSubPage);
 
   page.makeValueBinding(buttons.transport.stop.mSurfaceValue, mTrans.mValue.mStop).setTypeToggle(); 
   page.makeValueBinding(buttons.transport.play.mSurfaceValue, mTrans.mValue.mStart).setTypeToggle(); 
@@ -224,10 +224,10 @@ export function bindControlSection(
 
   const jogLeft = controlSectionElements.jogWheel.mJogLeftValue; 
   const jogRight = controlSectionElements.jogWheel.mJogRightValue; 
-  page.makeCommandBinding(jogLeft, "Transport", "Jog Left").setSubPage(jogSubPage); 
-  page.makeCommandBinding(jogRight, "Transport", "Jog Right").setSubPage(jogSubPage);
-  page.makeCommandBinding(jogLeft, "Transport", "Nudge Cursor Left").setSubPage(scrubSubPage); 
-  page.makeCommandBinding(jogRight, "Transport", "Nudge Cursor Right").setSubPage(scrubSubPage);
+  makeTrackedCommandBinding(page, jogLeft, "Transport", "Jog Left").setSubPage(jogSubPage); 
+  makeTrackedCommandBinding(page, jogRight, "Transport", "Jog Right").setSubPage(jogSubPage);
+  makeTrackedCommandBinding(page, jogLeft, "Transport", "Nudge Cursor Left").setSubPage(scrubSubPage); 
+  makeTrackedCommandBinding(page, jogRight, "Transport", "Nudge Cursor Right").setSubPage(scrubSubPage);
 
   // Navigation Directions and Zoom 
   const dirSubPageArea = page.makeSubPageArea("Direction Buttons"); 
@@ -238,18 +238,18 @@ export function bindControlSection(
   navigateSubPage.mOnActivate = (context) => buttons.navigation.directions.center.setLedValue(context, 0); 
 
   const dirs = buttons.navigation.directions;
-  page.makeCommandBinding(dirs.up.mSurfaceValue, "Navigate", "Up").setSubPage(navigateSubPage); 
-  page.makeCommandBinding(dirs.up.mSurfaceValue, "Zoom", "Zoom Out Vertically").setSubPage(zoomSubPage); 
-  page.makeCommandBinding(dirs.down.mSurfaceValue, "Navigate", "Down").setSubPage(navigateSubPage); 
-  page.makeCommandBinding(dirs.down.mSurfaceValue, "Zoom", "Zoom In Vertically").setSubPage(zoomSubPage); 
-  page.makeCommandBinding(dirs.left.mSurfaceValue, "Navigate", "Left").setSubPage(navigateSubPage);
-  page.makeCommandBinding(dirs.left.mSurfaceValue, "Zoom", "Zoom Out").setSubPage(zoomSubPage); 
-  page.makeCommandBinding(dirs.right.mSurfaceValue, "Navigate", "Right").setSubPage(navigateSubPage); 
-  page.makeCommandBinding(dirs.right.mSurfaceValue, "Zoom", "Zoom In").setSubPage(zoomSubPage);
+  makeTrackedCommandBinding(page, dirs.up.mSurfaceValue, "Navigate", "Up").setSubPage(navigateSubPage); 
+  makeTrackedCommandBinding(page, dirs.up.mSurfaceValue, "Zoom", "Zoom Out Vertically").setSubPage(zoomSubPage); 
+  makeTrackedCommandBinding(page, dirs.down.mSurfaceValue, "Navigate", "Down").setSubPage(navigateSubPage); 
+  makeTrackedCommandBinding(page, dirs.down.mSurfaceValue, "Zoom", "Zoom In Vertically").setSubPage(zoomSubPage); 
+  makeTrackedCommandBinding(page, dirs.left.mSurfaceValue, "Navigate", "Left").setSubPage(navigateSubPage);
+  makeTrackedCommandBinding(page, dirs.left.mSurfaceValue, "Zoom", "Zoom Out").setSubPage(zoomSubPage); 
+  makeTrackedCommandBinding(page, dirs.right.mSurfaceValue, "Navigate", "Right").setSubPage(navigateSubPage); 
+  makeTrackedCommandBinding(page, dirs.right.mSurfaceValue, "Zoom", "Zoom In").setSubPage(zoomSubPage);
 
   if (!options.disableJogWheelZoom) { 
-    page.makeCommandBinding(jogLeft, "Zoom", "Zoom Out").setSubPage(zoomSubPage); 
-    page.makeCommandBinding(jogRight, "Zoom", "Zoom In").setSubPage(zoomSubPage); 
+    makeTrackedCommandBinding(page, jogLeft, "Zoom", "Zoom Out").setSubPage(zoomSubPage); 
+    makeTrackedCommandBinding(page, jogRight, "Zoom", "Zoom In").setSubPage(zoomSubPage); 
   }
 
   page.makeActionBinding(dirs.center.mSurfaceValue, dirSubPageArea.mAction.mNext);

@@ -1,4 +1,5 @@
 import { bindControlSection, bindMouseValueControl } from "./control";
+import { logCommandAvailability } from "./commandAvailability";
 import { bindEncoders } from "./encoders";
 import { Device, MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
@@ -209,5 +210,13 @@ export function makeHostMapping(
     if (trackName !== globalState.selectedTrackName.get(context)) {
       globalState.selectedTrackName.set(context, trackName);
     }
+  };
+
+  // Mapping activation: remember the active mapping (DirectAccess needs it) and report command
+  // availability (API 1.3 `MR_CommandBinding.canPerform`). Never read `page.mOnActivate` back —
+  // reading host callback slots throws `DukValue is uninitialized`.
+  page.mOnActivate = (context, mapping) => {
+    globalState.activeMapping.set(context, mapping);
+    logCommandAvailability(mapping);
   };
 }

@@ -37,16 +37,17 @@ export function bindEncoders(
       pages: [pageConfigs.pan(options.resetPanOnEncoderPush)],
     },
 
-    // Track
+    // Track (the DirectAccess-filtered Quick Controls page is the first page, so pressing the
+    // Track / "Page Up" button activates it)
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).track,
       pages: [
+        pageConfigs.trackQuickControls(hostAccess),
         pageConfigs.monitor,
         pageConfigs.inputGain,
         pageConfigs.inputPhase,
         pageConfigs.lowCut,
         pageConfigs.highCut,
-        pageConfigs.trackQuickControls(hostAccess),
       ],
     },
 
