@@ -301,6 +301,13 @@ export const focusedInsertEffect = (
     .followPluginWindowInFocus()
     .excludeEmptySlots();
   const parameterBankZone = insertEffectsViewer.mParameterBankZone;
+  // Parameter banks paged by Channel Left/Right or the scrub wheel stop at the first/last page
+  // instead of wrapping around.
+  try {
+    parameterBankZone.setWrapAround(false);
+  } catch (error) {
+    // Not supported by this host version - paging keeps its default behaviour.
+  }
 
   const deviceKinds = options?.devices ?? ["extender", "main"];
   const isExtenderChannel = (channelIndex: number) =>
@@ -356,6 +363,13 @@ export const focusedInsertEffect = (
       // True while the Scrub mode is enabled (Scrub button LED on); gates the wheel paging.
       let scrubModeEnabled = false;
       let isJogOverrideActive = false;
+
+      const setBannerState = (context: MR_ActiveDevice) => {
+        const suffix = currentSlotTitle ? " - Insert " + currentSlotTitle : "";
+        globalState.activeEncoderPageBannerSuffix.set(context, suffix);
+        const sanitized = (currentPluginName || "Plugin").replace(/[^\x00-\x7F]/g, "");
+        globalState.activeEncoderPageName.set(context, sanitized);
+      };
       // Switches the "Jog Wheel" sub page area to its binding-less override sub page while the
       // Plug-In page is active (and back to Scrub/Jog on deactivation).
       const applyJogOverride = (mapping: MR_ActiveMapping) => {
@@ -366,9 +380,8 @@ export const focusedInsertEffect = (
         try {
           subPage.mAction.mActivate.trigger(mapping);
           isJogOverrideActive = true;
-          console.log("[plugin-page] jog override on");
         } catch (error) {
-          console.log("[plugin-page] jog override error: " + String(error));
+          // ignore trigger errors
         }
       };
       const removeJogOverride = (mapping: MR_ActiveMapping) => {
@@ -382,11 +395,11 @@ export const focusedInsertEffect = (
         try {
           subPage.mAction.mActivate.trigger(mapping);
           isJogOverrideActive = false;
-          console.log("[plugin-page] jog override off");
         } catch (error) {
-          console.log("[plugin-page] jog override error: " + String(error));
+          // ignore trigger errors
         }
       };
+
       // Dedicated sub page area gating the jog-wheel parameter-bank paging on the Plug-In page:
       // active only while the page is active AND the Scrub mode is enabled.
       const wheelPagingArea = page.makeSubPageArea("Plugin Wheel Paging");
@@ -405,39 +418,18 @@ export const focusedInsertEffect = (
         try {
           (enabled ? wheelPagingEnabled : wheelPagingDisabled).mAction.mActivate.trigger(mapping);
         } catch (error) {
-          console.log("[plugin-page] wheel paging trigger error: " + String(error));
+          // ignore trigger errors
         }
       };
-
-      const setBannerState = (context: MR_ActiveDevice) => {
-        const suffix = currentSlotTitle ? " - Insert " + currentSlotTitle : "";
-        globalState.activeEncoderPageBannerSuffix.set(context, suffix);
-        const sanitized = (currentPluginName || "Plugin").replace(/[^\x00-\x7F]/g, "");
-        console.log(
-          "[plugin-page] banner suffix -> " +
-            JSON.stringify(suffix) +
-            ", plugin -> " +
-            JSON.stringify(sanitized),
-        );
-        globalState.activeEncoderPageName.set(context, sanitized);
-      };
-
-      // Scans the DirectAccess insert-slot tree of the selected track. Only call this from timer
-      // callbacks (never from host value callbacks or press handlers).
+      // Scans the DirectAccess insert-slot tree of the selected track (occupied slot titles; used
+      // to wrap backwards to the last occupied slot). Only call from timer callbacks.
       interface InsertSlotScanResult {
         lastOccupiedTitle: string | null;
         /** Titles (slot numbers as strings) of all occupied slots, in slot order. */
         occupiedTitles: string[];
       }
-
-      const scanInsertSlots = (
-        mapping: MR_ActiveMapping,
-        verbose: boolean,
-      ): InsertSlotScanResult => {
-        const result: InsertSlotScanResult = {
-          lastOccupiedTitle: null,
-          occupiedTitles: [],
-        };
+      const scanInsertSlots = (mapping: MR_ActiveMapping): InsertSlotScanResult => {
+        const result: InsertSlotScanResult = { lastOccupiedTitle: null, occupiedTitles: [] };
         try {
           const da = page.mHostAccess.makeDirectAccess(
             page.mHostAccess.mTrackSelection.mMixerChannel,
@@ -453,51 +445,26 @@ export const focusedInsertEffect = (
               break;
             }
           }
-          if (verbose) {
-            console.log(
-              "[plugin-page] DA base=" + base + " children=" + childCount + " inserts=" + insertsId,
-            );
-          }
           if (typeof insertsId === "number") {
             const slotCount = da.getNumberOfChildObjects(mapping, insertsId);
-            if (verbose) console.log("[plugin-page] DA inserts has " + slotCount + " slots");
             for (let s = 0; s < slotCount; s++) {
               const sid = da.getChildObjectID(mapping, insertsId, s);
               const title = da.getObjectTitle(mapping, sid);
-              const children = da.getNumberOfChildObjects(mapping, sid);
-              if (children > 0) {
+              if (da.getNumberOfChildObjects(mapping, sid) > 0) {
                 result.occupiedTitles.push(title);
                 result.lastOccupiedTitle = title;
-              }
-              if (verbose) {
-                console.log(
-                  "[plugin-page] DA slot[" +
-                    s +
-                    "] id=" +
-                    sid +
-                    " type=" +
-                    da.getObjectTypeName(mapping, sid) +
-                    " title=" +
-                    JSON.stringify(title) +
-                    " uniqueName=" +
-                    JSON.stringify(da.getObjectUniqueName(mapping, sid)) +
-                    " children=" +
-                    children,
-                );
               }
             }
           }
         } catch (error) {
-          console.log("[plugin-page] DA error: " + String(error));
+          // ignore DA errors; the reverse wrap is unavailable then
         }
         return result;
       };
 
-      // TEMPORARY diagnostics (plugin-page): learn what the viewer callbacks provide.
       insertEffectsViewer.mOnTitleChange = (context, mapping, title) => {
         lastMapping = mapping;
         currentSlotTitle = title || "";
-        console.log("[plugin-page] viewer title: " + JSON.stringify(title));
         if (encoderPage.isActive.get(context)) {
           if (!isJogOverrideActive) {
             applyJogOverride(mapping);
@@ -515,21 +482,10 @@ export const focusedInsertEffect = (
       ) => {
         lastMapping = mapping;
         currentPluginName = pluginName || "";
-        console.log(
-          "[plugin-page] plugin identity: " +
-            JSON.stringify(pluginName) +
-            " vendor=" +
-            JSON.stringify(pluginVendor) +
-            " version=" +
-            JSON.stringify(pluginVersion) +
-            " format=" +
-            JSON.stringify(formatVersion),
-        );
         if (encoderPage.isActive.get(context)) {
           setBannerState(context);
         }
       };
-
       // Plug-In button: switch to the next insert slot (plugin) of the selected track.
       // Shift + Plug-In: switch to the previous insert slot. The viewer does not wrap on its own,
       // so both ends are handled here after a short delay (the host applies mNext/mPrev
@@ -546,26 +502,14 @@ export const focusedInsertEffect = (
           return;
         }
         if (currentSlotTitle === reverseWrapTarget) {
-          console.log(
-            "[plugin-page] wrap prev: reached " + JSON.stringify(currentSlotTitle),
-          );
           reverseWrapTarget = null;
           return;
         }
         if (reverseWrapAttempts >= 20) {
-          console.log(
-            "[plugin-page] wrap prev: gave up, title=" + JSON.stringify(currentSlotTitle),
-          );
           reverseWrapTarget = null;
           return;
         }
         reverseWrapAttempts++;
-        console.log(
-          "[plugin-page] wrap prev: step " +
-            reverseWrapAttempts +
-            " from " +
-            JSON.stringify(currentSlotTitle),
-        );
         viewerActions.mNext.trigger(lastMapping);
         // A unique timeout ID per attempt: the timer tick deletes the entry after invoking the
         // callback, which would remove a timeout re-registered under the same ID.
@@ -587,35 +531,17 @@ export const focusedInsertEffect = (
           context,
           "pluginSlotWrapCheck",
           (timeoutContext) => {
-            console.log(
-              "[plugin-page] wrap check: dir=" +
-                (isPrev ? "prev" : "next") +
-                " before=" +
-                JSON.stringify(beforeTitle) +
-                " now=" +
-                JSON.stringify(currentSlotTitle),
-            );
             if (currentSlotTitle !== beforeTitle) {
               return;
             }
             if (!isPrev) {
-              console.log("[plugin-page] at end -> mReset");
               viewerActions.mReset.trigger(mapping);
               return;
             }
-            const info = scanInsertSlots(mapping, false);
-            console.log(
-              "[plugin-page] at start -> wrap prev, last=" +
-                JSON.stringify(info.lastOccupiedTitle) +
-                " occupied=" +
-                JSON.stringify(info.occupiedTitles),
-            );
+            const info = scanInsertSlots(mapping);
             if (info.lastOccupiedTitle !== null && info.lastOccupiedTitle !== currentSlotTitle) {
               reverseWrapTarget = info.lastOccupiedTitle;
               reverseWrapAttempts = 0;
-              // Try a burst: trigger mNext as many times as there are occupied slots between the
-              // current one and the last one, all at once. If the host coalesces the triggers,
-              // stepReverseWrap continues one step at a time.
               const currentOrdinal = info.occupiedTitles.indexOf(currentSlotTitle);
               const targetOrdinal = info.occupiedTitles.indexOf(info.lastOccupiedTitle);
               const steps =
@@ -623,12 +549,6 @@ export const focusedInsertEffect = (
                   ? targetOrdinal - currentOrdinal
                   : 1;
               if (steps > 1) {
-                console.log(
-                  "[plugin-page] wrap prev: burst " +
-                    steps +
-                    " x mNext from " +
-                    JSON.stringify(currentSlotTitle),
-                );
                 for (let i = 0; i < steps; i++) {
                   viewerActions.mNext.trigger(mapping);
                 }
@@ -636,10 +556,6 @@ export const focusedInsertEffect = (
                   timeoutContext,
                   "pluginSlotReverseBurstCheck",
                   (checkContext) => {
-                    console.log(
-                      "[plugin-page] wrap prev: after burst title=" +
-                        JSON.stringify(currentSlotTitle),
-                    );
                     stepReverseWrap(checkContext);
                   },
                   0.3,
@@ -652,7 +568,6 @@ export const focusedInsertEffect = (
           0.15,
         );
       };
-
       for (const button of pageGroup.activatorButtons) {
         for (const subPage of [subPages.default, subPages.flip]) {
           page.makeActionBinding(button.mSurfaceValue, viewerActions.mNext).setSubPage(subPage);
@@ -671,16 +586,8 @@ export const focusedInsertEffect = (
             return;
           }
           const isPrev = Boolean(globalState.isShiftModeActive.get(context));
-          console.log(
-            "[plugin-page] press dir=" +
-              (isPrev ? "prev" : "next") +
-              ", before=" +
-              JSON.stringify(currentSlotTitle),
-          );
           if (lastMapping) {
             scheduleWrapCheck(context, lastMapping, currentSlotTitle, isPrev);
-          } else {
-            console.log("[plugin-page] no mapping captured - wrap check skipped");
           }
         });
       }
@@ -710,7 +617,6 @@ export const focusedInsertEffect = (
           if (scrubButton) {
             scrubButton.addPressCallback((context) => {
               scrubModeEnabled = !scrubModeEnabled;
-              console.log("[plugin-page] scrub mode -> " + scrubModeEnabled);
               if (encoderPage.isActive.get(context)) {
                 // Mirror the LED state of the Scrub/Jog toggle and gate the wheel paging.
                 scrubButton.setLedValue(context, scrubModeEnabled ? 1 : 0);
@@ -720,52 +626,13 @@ export const focusedInsertEffect = (
               }
             });
           }
-          const jogWheel = device.controlSectionElements.jogWheel;
-          jogWheel.addJogCallback((context, integerDifference) => {
-            if (!encoderPage.isActive.get(context) || !scrubModeEnabled) {
-              return;
-            }
-            console.log("[plugin-page] jog " + (integerDifference < 0 ? "left" : "right"));
-          });
         }
       }
 
-      // Light up the channel navigation buttons ("page" buttons) while the Plug-In page is active:
-      // on this page they page through the plugin's parameter banks.
-      const setChannelButtonLeds = (context: MR_ActiveDevice, value: number) => {
-        console.log(
-          "[plugin-page] channel LEDs value=" + value + " (devices=" + mainDevices.length + ")",
-        );
-        for (const device of mainDevices) {
-          const channelButtons = device.controlSectionElements.buttons.navigation.channel;
-          const leftNote = channelButtons.left.getNote();
-          const rightNote = channelButtons.right.getNote();
-          console.log(
-            "[plugin-page] channel LEDs value=" +
-              value +
-              " leftNote=" +
-              leftNote +
-              " rightNote=" +
-              rightNote,
-          );
-          channelButtons.left.setLedValue(context, value);
-          channelButtons.right.setLedValue(context, value);
-          // Raw duplicate as a diagnostic.
-          if (typeof leftNote === "number") {
-            device.ports.output.sendNoteOn(context, leftNote, value);
-          }
-          if (typeof rightNote === "number") {
-            device.ports.output.sendNoteOn(context, rightNote, value);
-          }
-        }
-      };
-
       const originalOnActivated = encoderPage.onActivated.bind(encoderPage);
       encoderPage.onActivated = (context: MR_ActiveDevice) => {
-        console.log("[plugin-page] onActivated (devices=" + mainDevices.length + ")");
         pageActivatedAt = performance.now();
         originalOnActivated(context);
-        setChannelButtonLeds(context, 1);
         if (lastMapping) {
           applyJogOverride(lastMapping);
           setWheelPaging(lastMapping, scrubModeEnabled);
@@ -775,9 +642,7 @@ export const focusedInsertEffect = (
 
       const originalOnDeactivated = encoderPage.onDeactivated.bind(encoderPage);
       encoderPage.onDeactivated = (context: MR_ActiveDevice) => {
-        console.log("[plugin-page] onDeactivated -> channel LEDs off");
         originalOnDeactivated(context);
-        setChannelButtonLeds(context, 0);
         if (lastMapping) {
           setWheelPaging(lastMapping, false);
           removeJogOverride(lastMapping);
@@ -787,7 +652,6 @@ export const focusedInsertEffect = (
     },
   };
 };
-
 export const focusedQuickControls = (hostAccess: MR_HostAccess): EncoderPageConfig => ({
   name: "Focused Quick Controls",
   assignments: (_mixerChannel, channelIndex) => {
