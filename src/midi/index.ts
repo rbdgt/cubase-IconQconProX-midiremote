@@ -164,6 +164,14 @@ function bindChannelElements(device: Device, globalState: GlobalState, timerUtil
     channel.scribbleStrip.trackTitle.mOnTitleChange = (context, title, title2) => {
       // If title2 is empty, it means the channel is no longer assigned to a track
       const isUnassigned = title2 === "";
+      // Mute/Solo/Record/Select LEDs are host-driven value bindings, and Cubase does not clear
+      // them when a bank channel becomes unassigned — clear them here (and re-sync on assignment).
+      const toggleButtons = [
+        channel.buttons.record,
+        channel.buttons.solo,
+        channel.buttons.mute,
+        channel.buttons.select,
+      ];
       
       if (isUnassigned) {
         // Force the display to be empty for this channel
@@ -171,6 +179,9 @@ function bindChannelElements(device: Device, globalState: GlobalState, timerUtil
         channelTextManager.onParameterTitleChange(context, " ", " ");
         channelTextManager.onParameterDisplayValueChange(context, " ");
         channelTextManager.onMeterPeakLevelChange(context, "       ");
+        for (const button of toggleButtons) {
+          button.setLedValue(context, 0);
+        }
       } else {
         channelTextManager.onChannelNameChange(context, title);
         const currentPeakValue = channel.scribbleStrip.meterPeakLevel.getDisplayValue(context);
@@ -180,6 +191,10 @@ function bindChannelElements(device: Device, globalState: GlobalState, timerUtil
           } else {
               channelTextManager.forceMeterPeakUpdate(context, "       ");
           }
+        for (const button of toggleButtons) {
+          const value = button.mSurfaceValue.getProcessValue(context);
+          button.setLedValue(context, value ? 1 : 0);
+        }
       }
 
       setIsMeterUnassigned(context, isUnassigned);

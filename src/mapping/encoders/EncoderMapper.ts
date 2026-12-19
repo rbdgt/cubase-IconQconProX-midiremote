@@ -1,5 +1,6 @@
 import { EncoderMappingDependencies, EncoderPageConfig } from "./EncoderPage";
 import { EncoderPageGroup } from "./EncoderPageGroup";
+import { setJogWheelSuppressor } from "../jogWheelGate";
 import { LedButton } from "/decorators/surface-elements/LedButton";
 import { Device, MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
@@ -59,6 +60,24 @@ export class EncoderMapper {
       options,
       timerUtils,
     };
+
+    // Jog wheel rotation scrolls encoder pages while a multi-page encoder view is active.
+    // Single-page views (e.g. the Plug-In page) keep their own wheel handling and ignore this.
+    const jogWheel = mainDevices[0]?.controlSectionElements.jogWheel;
+    if (jogWheel) {
+      jogWheel.addJogCallback((context, integerDifference) => {
+        const activeGroup = EncoderPageGroup.getActiveInstance(context);
+        if (activeGroup) {
+          activeGroup.handleJogWheel(context, integerDifference);
+        }
+      });
+    }
+    // Suppress the wheel's host Jog/Nudge/Zoom commands while an encoder view uses the wheel for
+    // its own paging (multi-page views, Plug-In page) — that way no scrubbing/jogging happens.
+    setJogWheelSuppressor((context) => {
+      const activeGroup = EncoderPageGroup.getActiveInstance(context);
+      return activeGroup ? activeGroup.shouldSuppressJogCommands(context) : false;
+    });
   }
 
   applyEncoderMappingConfigs(configs: EncoderMappingConfig[]) {

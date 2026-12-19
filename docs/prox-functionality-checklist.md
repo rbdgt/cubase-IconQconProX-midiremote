@@ -112,6 +112,12 @@ assignments leave it blank.
   Shift + Channel Left/Right move the **fader bank** by one (binding overlap triaged in bug log
   S1: sub-page-scoped bindings take precedence over the unscoped shift bindings — by design)
 
+### Track-focused views (2026-12-19, branch `feat/track-encoder-layout`)
+- **Track** (single page): Quick Controls 1–8 on X; Monitor / Input Gain / Phase / Low Cut / High Cut on XS 1–5 (X/S 8 empty). Banner right labels per unit: `Quick Controls` (X), `Channel` (XS).
+- **Equalizer 1/2, Sends 1/2, Cues, VST Quick Controls, Gate/Compressor/Tools/Saturator/Limiter:** 8 params on X, global controls (band/send/bypass On toggles, On/Bypass/Edit, etc.) on XS; Channel ◀ ▶ page parameter banks on VST QC/strip effects; Shift+view button (activator) = previous page; VST QC is skipped on non-instrument tracks (cached DirectAccess probe → Gate, follows track changes).
+- **Jog wheel page scrolling:** on multi-page views SCRUB toggles wheel page scrolling (`Show Next/Previous page` gated; LED mirrors gate); host Jog/Nudge/Zoom commands are suppressed while a multi-page view or the Plug-In page is active (`jogWheelGate`); no scrubbing while rolling through pages. Gate strip bank page is not yet included (P8, left as-is).
+- **XS encoder 8 TAB:** removed (Cubase 16 Channel Settings window tabs are not command-accessible — bug log P7; all command candidates tested).
+
 ## 6. Transport & locators
 
 - [ ] Rewind / Forward (Shift => Return to Zero / Go to End).
@@ -134,13 +140,13 @@ assignments leave it blank.
 ## 8. Automation / utility / modify buttons
 
 - [ ] Automation Read / Write toggles (selected track).
-- [ ] "Sends" button => mouse value control mode (see §9).
+- [x] "Sends" button => **general TAB** (2026-12-19): press = `Window Zones / Show Next Tab`, Shift+SENDS = `Show Previous Tab`; LED permanently lit. Mouse value control mode removed (`bindMouseValueControl` deleted).
 - [ ] Project (bring to front), Mixer (open), Motor (enable/disable fader motors).
 - [ ] Modify: Undo / Redo (Shift+Undo => History), Save (Shift => Save New Version), Revert.
 - [ ] Utility: Instrument/Main => MixConsole history undo/redo; Solo Defeat (Shift => Unmute All) `[API/HW]` — the button's LED is not MIDI-controllable (hardware, bug log B2).
 - [ ] Edit: Edit Channel Settings (Shift => Close All Plug-in Windows).
 
-## 9. Mouse value control mode
+## 9. TAB button (SENDS) — replaces mouse value control
 
 - [ ] "Sends" button toggles a sub-page where the **jog wheel + rightmost encoder** control the
   value currently **under the mouse cursor** (CC121 "AI knob" style).
@@ -209,6 +215,9 @@ assignments leave it blank.
   showing the normal meter. **Confirmed usable on hardware** (build 11 `33C8884D…4EC3`): one scale
   step per CC event, no pan leak, no value display, lower strip row = meter.
 
+- [ ] Channel Settings window tabs (Channel Strip / Equalizer) cannot be switched by ANY key command; `Window Zones` Show Next/Previous Tab works in other tabbed zones but clamps at the ends and `canPerform()` does not report the boundary (no active-tab/focus state in the API — bug log P7).
+- [ ] Gate strip-effect parameter-bank page 2 not reached by jog-wheel page scrolling (P8, left as-is 2026-12-19).
+
 ## 16. Sign-off procedure (hardware)
 
 When the unit is available, for the migrated Pro X vs the current build:
@@ -228,6 +237,7 @@ When the unit is available, for the migrated Pro X vs the current build:
 | 2026-12-18 | `main` `3649db8`, SHA256 `C8171EDA…D201` (recording-blink feature: Record + record-enable LEDs) | **Passed on hardware** (Cubase 16, Pro X + QCon Pro XS): Record button and armed record-enable LEDs blink only while recording is actually happening (`mStart && mRecord`), solid/off otherwise; XS strip-8 record LED quirk mitigated (duplicate sends + rotated order + timerUtils re-assert). User: "The current script runs very well." |
 | 2026-12-19 | `main` `715836b`, SHA256 `712A1B98…AEC5` (Plug-In page: insert-slot stepping, banner ` - Insert N`, scrub-wheel bank paging) | **Validated iteratively on hardware** (Cubase 16, Pro X + Pro XS): Plug-In/Shift+Plug-In step through occupied insert slots with wrap-around both ways; banner shows plugin name + ` - Insert N`; XS encoders 1–3 ON/BYPASS/EDIT, X encoders plugin parameters; Channel ◀ ▶ page the banks (host wrap at the ends — `setWrapAround(false)` removed, bug log P5); Scrub enabled → jog wheel pages the banks (Nudge/Jog disabled on the page). Page counter/page-count display dropped by decision (API exposes none; blocked in the Remote Control Editor — bug log P1). Final cleanup build awaiting the post-cleanup reload sanity check. |
 | 2026-12-19 | `feat/ui-scaling-control`, SHA256 `683B3AC3…0536` (UI scaling on XS encoder 8 of the Plug-In page) | **Awaiting hardware validation** — see `docs/prox-bug-log.md` hardware table (turn direction, command pulse, plugin-window scaling, supplementary row placement). |
+| 2026-12-19 | `feat/track-encoder-layout` (end of day), SHA256 `090FA697…6BA4` | **Iterative hardware validation / sign-off for the session:** empty-channel Mute/Solo/Record/Select LED fix confirmed good; track view + track-focused view behaviours accepted; jog wheel page scrolling gated by SCRUB with no host scrubbing accepted; SENDS TAB steps forward/back in other tabbed zones but does not wrap and does not work in Channel Settings window (API limitation P7); XS8 TAB dropped; mouse value control removed; SENDS LED permanently lit (pending final reload check); F1–F16 unassigned awaiting user list. `npm run tsc` 0, `npm run verify` 26/26. |
 
 ## 17. Migration notes (implementation hints, not requirements)
 

@@ -1,19 +1,18 @@
 import { ControlSectionSurfaceElements } from "/device-configs";
 import { makeTrackedCommandBinding } from "./commandAvailability";
+import { isJogWheelSuppressed } from "./jogWheelGate";
 import { MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { setLedBlinkGate } from "/midi/ledBlink";
 import { GlobalState } from "/state";
+import { LifecycleCallbacks, TimerUtils } from "/util";
 
 /**
- * Sub pages of the "Jog Wheel" sub page area, exposed so encoder pages can temporarily override
- * the wheel behaviour (the Plug-In page turns the wheel into a plugin parameter bank scroll).
+ * Last selected Jog Wheel sub page mode ("scrub" = Scrub button LED off, "jog" = on). Encoder views
+ * that take over the SCRUB button (Plug-In page, multi-page encoder views) use this to restore the
+ * LED when they deactivate.
  */
-export const jogWheelSubPages: {
-  scrub?: MR_SubPage;
-  jog?: MR_SubPage;
-  overrideSubPage?: MR_SubPage;
-} = {};
+export const jogWheelState: { mode: "scrub" | "jog" } = { mode: "scrub" };
 
 /**
  * Sets LED states for buttons that change behavior when Shift is held.
@@ -41,45 +40,14 @@ function setShiftableButtonsLedValues(
   }
 }
 
-export function bindMouseValueControl(page: MR_FactoryMappingPage, device: MainDevice) {
-  // Hardcoded to the Sends button for QCon Pro X
-  const button = device.controlSectionElements.buttons.automation.sends; 
-  
-  const subPageArea = page.makeSubPageArea("Cursor Value Control"); 
-  const inactiveSubpage = subPageArea.makeSubPage("Cursor Value Control Inactive");
-  const activeSubpage = subPageArea.makeSubPage("Cursor Value Control Active"); 
-
-  const jogWheel = device.controlSectionElements.jogWheel; 
-
-  activeSubpage.mOnActivate = (context) => {
-    button.setLedValue(context, 1);
-    jogWheel.mKnobModeEnabledValue.setProcessValue(context, 1); 
-  };
-
-  inactiveSubpage.mOnActivate = (context) => {
-    button.setLedValue(context, 0); 
-    jogWheel.mKnobModeEnabledValue.setProcessValue(context, 0); 
-  };
-
-  page.makeActionBinding(button.mSurfaceValue, activeSubpage.mAction.mActivate).setSubPage(inactiveSubpage); 
-  page.makeActionBinding(button.mSurfaceValue, inactiveSubpage.mAction.mActivate).setSubPage(activeSubpage);
-
-  // Use the rightmost encoder (index 7) for mouse value control
-  const encoder = device.channelElements[7].encoder;
-  page.makeValueBinding(encoder.mEncoderValue, page.mHostAccess.mMouseCursor.mValueUnderMouse).setSubPage(activeSubpage);
-  page.makeValueBinding(encoder.mPushValue, page.mCustom.makeHostValueVariable("Undefined")).setSubPage(activeSubpage); 
-
-  const dummyHostVariable = page.mCustom.makeHostValueVariable("dummy"); 
-  page.makeValueBinding(jogWheel.mSurfaceValue, dummyHostVariable).setSubPage(inactiveSubpage); 
-  page.makeValueBinding(jogWheel.mSurfaceValue, page.mHostAccess.mMouseCursor.mValueUnderMouse).setSubPage(activeSubpage);
-}
-
 export function bindControlSection(
   page: MR_FactoryMappingPage,
   device: MainDevice,
   mixerBankZone: MR_MixerBankZone,
   globalState: GlobalState,
   options: McuSurfaceOptions,
+  timerUtils: TimerUtils,
+  lifecycleCallbacks: LifecycleCallbacks,
 ) {
   const host = page.mHostAccess;
   const controlSectionElements = device.controlSectionElements; 
@@ -120,6 +88,126 @@ export function bindControlSection(
   // Edit / Close Plugin Windows 
   makeTrackedCommandBinding(page, buttons.edit.mSurfaceValue, "Edit", "Edit Channel Settings").setSubPage(regularSubPage);
   makeTrackedCommandBinding(page, buttons.edit.mSurfaceValue, "Windows", "Close All Plug-in Windows").setSubPage(shiftSubPage); 
+
+  // Sends button: general TAB ("Show Next Tab"; Shift = "Show Previous Tab"), context-dependent —
+  // cycles through the tabs of the focused window (was the mouse-value-control toggle). Each press
+  // pulses a rotating pool of hidden trigger variables (a fresh 0→1 edge every press, so quick
+  // repeated presses all fire — a single variable can miss presses while its reset is pending).
+  // Cubase's Show Next/Previous Tab commands clamp at the first/last tab; when `canPerform`
+  // reports the command unavailable at the boundary, we wrap around by stepping back (or forward)
+  // with the opposite command until the other end is reached.
+  {
+    const surface = device.surface;
+    if (surface) {
+      const poolSize = 16;
+      const nextTabVariables: MR_SurfaceCustomValueVariable[] = [];
+      const previousTabVariables: MR_SurfaceCustomValueVariable[] = [];
+      let nextTabBinding: MR_CommandBinding | undefined;
+      let previousTabBinding: MR_CommandBinding | undefined;
+      for (let i = 0; i < poolSize; i++) {
+        const nextVariable = surface.makeCustomValueVariable("sendsNextTabTrigger" + i);
+        const previousVariable = surface.makeCustomValueVariable("sendsPrevTabTrigger" + i);
+        const nb = page.makeCommandBinding(nextVariable, "Window Zones", "Show Next Tab");
+        const pb = page.makeCommandBinding(previousVariable, "Window Zones", "Show Previous Tab");
+        if (i === 0) {
+          nextTabBinding = nb;
+          previousTabBinding = pb;
+        }
+        nextTabVariables.push(nextVariable);
+        previousTabVariables.push(previousVariable);
+      }
+      // The SENDS button is the dedicated TAB button: keep its LED lit permanently (after the
+      // activation LED reset).
+      lifecycleCallbacks.addActivationCallback((context) => {
+        buttons.automation.sends.setLedValue(context, 1);
+      });
+      let sendsTabPulseCounter = 0;
+      let sendsTabBurstCounter = 0;
+      const pulseOne = (
+        context: MR_ActiveDevice,
+        isPrevious: boolean,
+        logLabel: string,
+      ) => {
+        const pool = isPrevious ? previousTabVariables : nextTabVariables;
+        const variable = pool[sendsTabPulseCounter % poolSize];
+        const pulseId = ++sendsTabPulseCounter;
+        timerUtils.setTimeout(
+          context,
+          "sendsTab_" + pulseId,
+          (timeoutContext) => {
+            console.log("[sends-tab] " + logLabel + " #" + pulseId);
+            variable.setProcessValue(timeoutContext, 1);
+            timerUtils.setTimeout(
+              timeoutContext,
+              "sendsTabReset_" + pulseId,
+              (resetContext) => {
+                variable.setProcessValue(resetContext, 0);
+              },
+              0.09,
+            );
+          },
+          0,
+        );
+      };
+      const wrapBurst = (
+        context: MR_ActiveDevice,
+        isPrevious: boolean,
+        remaining: number,
+      ) => {
+        if (remaining <= 0) {
+          return;
+        }
+        pulseOne(
+          context,
+          isPrevious,
+          isPrevious ? "wrap Show Previous Tab" : "wrap Show Next Tab",
+        );
+        const burstId = ++sendsTabBurstCounter;
+        timerUtils.setTimeout(
+          context,
+          "sendsTabBurst_" + burstId,
+          (timeoutContext) => wrapBurst(timeoutContext, isPrevious, remaining - 1),
+          0.07,
+        );
+      };
+      buttons.automation.sends.addPressCallback((context) => {
+        const isPrevious = Boolean(globalState.isShiftModeActive.get(context));
+        let canNext = true;
+        let canPrevious = true;
+        const mapping = globalState.getActiveMapping(context);
+        try {
+          if (mapping) {
+            canNext = nextTabBinding ? Boolean(nextTabBinding.canPerform(mapping)) : true;
+            canPrevious = previousTabBinding
+              ? Boolean(previousTabBinding.canPerform(mapping))
+              : true;
+          }
+        } catch (error) {
+          canNext = true;
+          canPrevious = true;
+        }
+        console.log(
+          "[sends-tab] press " +
+            (isPrevious ? "prev" : "next") +
+            " canNext=" +
+            canNext +
+            " canPrev=" +
+            canPrevious,
+        );
+        if (!isPrevious && mapping && !canNext && canPrevious) {
+          console.log("[sends-tab] at last tab -> wrap to first");
+          wrapBurst(context, true, 16);
+          return;
+        }
+        if (isPrevious && mapping && !canPrevious && canNext) {
+          console.log("[sends-tab] at first tab -> wrap to last");
+          wrapBurst(context, false, 16);
+          return;
+        }
+        pulseOne(context, isPrevious, isPrevious ? "Show Previous Tab" : "Show Next Tab");
+      });
+    }
+  }
 
   // Undo / History 
   makeTrackedCommandBinding(page, buttons.modify.undo.mSurfaceValue, "Edit", "Undo").setSubPage(regularSubPage); 
@@ -208,22 +296,40 @@ export function bindControlSection(
   const jogSubPageArea = page.makeSubPageArea("Jog Wheel");
   const scrubSubPage = jogSubPageArea.makeSubPage("Scrub"); 
   const jogSubPage = jogSubPageArea.makeSubPage("Jog");
-  const overrideSubPage = jogSubPageArea.makeSubPage("Jog Wheel Overridden");
-  jogWheelSubPages.scrub = scrubSubPage;
-  jogWheelSubPages.jog = jogSubPage;
-  jogWheelSubPages.overrideSubPage = overrideSubPage;
   const scrubButton = controlSectionElements.buttons.scrub; 
 
-  // Explicit toggle between the Scrub and Jog sub pages (instead of cycling the whole area, so
-  // the override sub page is only entered programmatically by the Plug-In encoder page).
-  page.makeActionBinding(scrubButton.mSurfaceValue, jogSubPage.mAction.mActivate).setSubPage(scrubSubPage);
-  page.makeActionBinding(scrubButton.mSurfaceValue, scrubSubPage.mAction.mActivate).setSubPage(jogSubPage);
+  jogSubPage.mOnActivate = (context) => {
+    jogWheelState.mode = "jog";
+    scrubButton.setLedValue(context, 1);
+  };
+  scrubSubPage.mOnActivate = (context) => {
+    jogWheelState.mode = "scrub";
+    scrubButton.setLedValue(context, 0);
+  };
 
-  jogSubPage.mOnActivate = (context) => scrubButton.setLedValue(context, 1); 
-  scrubSubPage.mOnActivate = (context) => scrubButton.setLedValue(context, 0);
+  // Toggle between Scrub and Jog modes on press. Encoder views that use the wheel for their own
+  // paging (Plug-In page, multi-page views) suppress this and handle the SCRUB button themselves.
+  scrubButton.addPressCallback((context) => {
+    if (isJogWheelSuppressed(context)) {
+      return;
+    }
+    const target = jogWheelState.mode === "scrub" ? jogSubPage : scrubSubPage;
+    const mapping = globalState.getActiveMapping(context);
+    if (!mapping) {
+      return;
+    }
+    try {
+      target.mAction.mActivate.trigger(mapping);
+    } catch (error) {
+      console.log("[control] scrub mode switch failed: " + error);
+    }
+  });
 
-  const jogLeft = controlSectionElements.jogWheel.mJogLeftValue; 
-  const jogRight = controlSectionElements.jogWheel.mJogRightValue; 
+  // Host Jog / Nudge / Zoom commands listen on the JogWheel's command outputs (not the raw event
+  // outputs), so encoder views that suppress the wheel can keep using it for page scrolling without
+  // any scrubbing/jogging of the project.
+  const jogLeft = controlSectionElements.jogWheel.mJogCommandLeftValue; 
+  const jogRight = controlSectionElements.jogWheel.mJogCommandRightValue; 
   makeTrackedCommandBinding(page, jogLeft, "Transport", "Jog Left").setSubPage(jogSubPage); 
   makeTrackedCommandBinding(page, jogRight, "Transport", "Jog Right").setSubPage(jogSubPage);
   makeTrackedCommandBinding(page, jogLeft, "Transport", "Nudge Cursor Left").setSubPage(scrubSubPage); 

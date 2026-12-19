@@ -55,6 +55,13 @@ export class LcdManager {
     globalState.activeEncoderPageBannerSuffix.addOnChangeCallback((context) => {
       this.redrawBanner(context);
     });
+    // Listen for per-unit banner right text (e.g. Track view: Quick Controls / Channel)
+    globalState.bannerRightTextMain.addOnChangeCallback((context) => {
+      this.redrawBanner(context);
+    });
+    globalState.bannerRightTextExtender.addOnChangeCallback((context) => {
+      this.redrawBanner(context);
+    });
   }
 
   private redrawBanner(context: MR_ActiveDevice) {
@@ -65,7 +72,10 @@ export class LcdManager {
       this.globalState.selectedTrackName.get(context) +
       this.globalState.activeEncoderPageBannerSuffix.get(context);
     const pageName = this.globalState.activeEncoderPageName.get(context);
-    this.drawGlobalBanner(context, trackName, pageName);
+    const unitRightText = this.device.ports.isExtender
+      ? this.globalState.bannerRightTextExtender.get(context)
+      : this.globalState.bannerRightTextMain.get(context);
+    this.drawGlobalBanner(context, trackName, unitRightText || pageName);
   }
 
   public drawGlobalBanner(context: MR_ActiveDevice, leftText: string, rightText: string) {

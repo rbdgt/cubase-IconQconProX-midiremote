@@ -66,7 +66,15 @@ lines to the Cubase Script Console from `page.mOnActivate = (context, mapping) =
   - Host version: `mDefaults.getAppName()` + `mDefaults.mAppVersion.getVersionString()` (there is
     no `mDefaults.getVersionString()`).
 
-## Candidates (verified feasible by the probe; not started)
+## Session status (2026-12-19, branch `feat/track-encoder-layout`)
+
+- **`canPerform()` command availability report — IN USE** (`feat/api13-quick-controls`, included in the track branch): `src/mapping/commandAvailability.ts` tracks every command binding and logs `[commands] N/M command bindings performable; unavailable: …` on mapping activation (`page.mOnActivate`). `canPerform()` is only a static availability check — it does NOT reflect UI context (e.g. it always returns true for `Show Next Tab` / `Show Previous Tab` at first/last tab boundaries; bug log P7).
+- **DirectAccess — IN USE (filters / probes):** Quick Controls filter/type (`getParameterTitle`, `getParameterProcessValueType`, `isParameterAutomatable`), strip-effect parameter count probe, instrument-slot presence probe for the VST QC → Gate skip. Numeric readouts (`convertParameterProcessValueToPlain` etc.) remain candidates.
+- **`mPluginManager` plugin browser — declined by user (2026-12-19)**, dropped from the roadmap.
+- **`setValueRange` / UI scaling probes** — see bug log P6 (no host value for UI scaling).
+
+## Candidates (verified feasible by the probe; status 2026-12-19: #1 canPerform report in use; #2 partially in use (DA filters/probes), numeric readouts open; #3 plugin browser declined)
+
 
 1. **`MR_CommandBinding.canPerform()`** — gate/skip unavailable commands at runtime (probe showed
    `Channel and Rack Configuration 1` can be false), e.g. via a `mapCommands` option in

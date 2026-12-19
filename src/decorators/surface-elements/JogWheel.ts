@@ -1,3 +1,4 @@
+import { isJogWheelSuppressed } from "/mapping/jogWheelGate";
 import { RelativeSignedBitCCHandler } from "/midi/RelativeSignedBitCCHandler";
 
 class JogWheelDecorator {
@@ -12,6 +13,12 @@ class JogWheelDecorator {
   mKnobModeEnabledValue = this.surface.makeCustomValueVariable("jogWheelKnobModeEnabled");
   mJogRightValue = this.surface.makeCustomValueVariable("jogWheelJogRight");
   mJogLeftValue = this.surface.makeCustomValueVariable("jogWheelJogLeft");
+  /**
+   * Host-command outputs (Jog / Nudge / Zoom bindings live on these). Only pulsed while the wheel
+   * is not suppressed by the active encoder view, so paging views never scrub/jog the project.
+   */
+  mJogCommandLeftValue = this.surface.makeCustomValueVariable("jogWheelCommandLeft");
+  mJogCommandRightValue = this.surface.makeCustomValueVariable("jogWheelCommandRight");
 
   /**
    * Registers a callback that receives every jog step (negative = left, positive = right).
@@ -34,10 +41,21 @@ class JogWheelDecorator {
       } else {
         // Handle jog events
         if (integerDifference !== 0) {
-          if (integerDifference < 0) {
+          const isLeft = integerDifference < 0;
+          // Raw event outputs (used by encoder page wheel paging / callbacks).
+          if (isLeft) {
             this.mJogLeftValue.setProcessValue(context, 1);
           } else {
             this.mJogRightValue.setProcessValue(context, 1);
+          }
+          // Host command outputs (Jog / Nudge / Zoom) — suppressed while an encoder view uses the
+          // wheel for paging so no scrubbing occurs.
+          if (!isJogWheelSuppressed(context)) {
+            if (isLeft) {
+              this.mJogCommandLeftValue.setProcessValue(context, 1);
+            } else {
+              this.mJogCommandRightValue.setProcessValue(context, 1);
+            }
           }
           for (const callback of this.jogCallbacks) {
             callback(context, integerDifference);

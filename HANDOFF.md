@@ -19,6 +19,21 @@ is not possible; the script decodes the raw CC via an absolute binding and trigg
 pulse per CC unit (one scale step per CC event; static `Scale` label only, lower strip row = normal
 meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 
+## Current state (2026-12-19, end of day — read this first)
+
+**Active work is on local branch `feat/track-encoder-layout`** (branched off `feat/api13-quick-controls` `d4521e1`; not merged/pushed as of end of day). Deployed build: `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` SHA256 `090FA697…6BA4` (427 792 bytes); `npm run tsc` 0, `npm run verify` 26/26.
+
+(Note: the older sections below describe `main` up to the UI-scaling build, before this branch — this section is authoritative.)
+
+- **Track view:** single page — Quick Controls 1–8 on the main X, Channel input controls (Monitor/Input Gain/Phase/Low Cut/High Cut) on XS 1–5; per-unit banner labels (`Quick Controls` X / `Channel` XS); XS 8 empty.
+- **Track-focused layouts elsewhere:** EQ/Sends/Cues/VST QC/strip effects converted (8 params on X, global/utility controls on XS); Cues page like Sends; VST QC auto-skips to Gate on non-instrument tracks via cached DirectAccess probe (also follows track changes; Instrument group shift-aware prev/next on activator buttons); Shift+view button = previous page.
+- **Jog wheel:** raw vs command outputs split (`JogWheel.ts`); `src/mapping/jogWheelGate.ts` suppresses host Jog/Nudge/Zoom while a multi-page view or the Plug-In page is active; on multi-page views SCRUB toggles wheel page scrolling (LED mirrors the gate) and the host commands never fire; Gate strip-effect parameter-bank pages are NOT included in wheel scrolling yet (P8, left as-is).
+- **SENDS button = general TAB:** `Show Next Tab` / Shift+SENDS `Show Previous Tab` via rotating 16-variable pulse pool; LED permanently lit (activation callback); host commands clamp at ends (no wrap — API limitation P7). Mouse value control mode removed (`bindMouseValueControl` deleted).
+- **XS encoder 8 TAB:** dropped everywhere (Track/EQ/STRIP/VST QC XS 8 empty) — Cubase 16 Channel Settings window tabs do not respond to any command candidate tested (P7).
+- **Empty-channel LED bug:** Mute/Solo/Record/Select LEDs cleared when a bank channel becomes unassigned and re-synced on assignment (`src/midi/index.ts` `trackTitle.mOnTitleChange`); hardware-confirmed good 2026-12-19.
+- **F-buttons (F1–F8 / layer-2 F9–F16):** unassigned (temporary probe removed); awaiting the user's command list for the configurable `functionButtons` table.
+- **Docs:** HANDOFF, `docs/prox-bug-log.md` (P7/P8, sign-off), `docs/prox-functionality-checklist.md` (§2.4/§5/§9/§15/§16) and `docs/api-1.3-opportunities.md` updated 2026-12-19.
+
 ## TL;DR status
 
 - **Green:** `npm run tsc` = 0 errors (against API **1.3**) and `npm run build` = EXIT 0.
@@ -113,6 +128,8 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 - Merged branches (`feat/unify-engine`, `feat/surface-factory`, `fix/restore-device-configs`, `NEXT`,
   `feat/led-blink-record`, `feat/blink-transport-gate`, `probe/blink-sync`, `feat/plugin-slot-switch`,
   `feat/ui-scaling-control`) were deleted after merging — all their commits are in `main`.
+- **`feat/api13-quick-controls`** (`d4521e1`, local only) — command availability report (`src/mapping/commandAvailability.ts`, API 1.3 `canPerform`), dead visibility-preset bindings removed, DirectAccess-filtered Quick Controls page first in Track group. Not merged.  
+- **`feat/track-encoder-layout`** (local only, branched off `feat/api13-quick-controls`) — track-focused encoder layouts + the 2026-12-19 session 2 follow-ups (see "Current state" and the commit log). Not merged/pushed; `actual_surface.jpg` is untracked in the repo.
 - `probe/api13` — temporary API 1.3 probe (local only, not pushed, not merged): commits `d1231d8`,
   `206ae2f`; adds `src/engine/mcu/probe.ts` + a temporary `enhanceMapping` hook in the Pro X
   definition. Keep for reference if more runtime probing is needed.
@@ -244,6 +261,8 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
   (pinned `1.3.26`) because the ES5 target requires it.
 
 ## NEXT STEP (immediate)
+
+**2026-12-19 session 2 (end of day):** the track-focused layout round and follow-ups are committed on local branch `feat/track-encoder-layout` (see "Current state" for the full list). Next immediate steps: (1) user hardware check of the latest build `090FA697…6BA4` (SENDS LED permanently lit; empty-channel LED fix already confirmed), (2) receive the user's F1–F16 command list and implement a configurable `functionButtons` table, (3) decide on merging `feat/api13-quick-controls` + `feat/track-encoder-layout` into `main` and pushing, (4) optional: investigate/fix Gate strip-bank wheel paging (P8) or remove the dead strip-bank helper code, (5) commit or gitignore `actual_surface.jpg`.
 
 **UI scaling control is done, merged into `main` and hardware-validated** (build 11
 `33C8884D…4EC3`, deployed): raw CC 23 via absolute binding, one scaling pulse per CC unit (one
@@ -396,6 +415,8 @@ control (`feat/ui-scaling-control`) are done, hardware-validated and merged into
   is active; `jogWheelSubPages` exported from `src/mapping/control.ts`); wheel bank paging is
   gated by a `Plugin Wheel Paging` sub page area (`On` only while the page is active AND Scrub is
   enabled). Channel/bank buttons 46–49 cannot be lit by the script (hardware, bug log P3).
+
+- **Jog wheel / TAB / LEDs (2026-12-19 session 2):** `JogWheel` now exposes raw event outputs (`mJogLeftValue/mJogRightValue` — page callbacks & Plug-In bank-paging action bindings) and command outputs (`mJogCommandLeftValue/mJogCommandRightValue` — Jog/Nudge/Zoom command bindings in `control.ts`); `src/mapping/jogWheelGate.ts` suppresses the command outputs while a multi-page view or the Plug-In page (`usesJogWheel`) is active. Multi-page wheel page scrolling is gated by SCRUB (`EncoderPageGroup.pageScrollEnabled`); Shift+activator = previous page; the old `Jog Wheel Overridden` subpage / `jogWheelSubPages` export was removed. `bindMouseValueControl` was deleted: SENDS is now the general TAB (`Show Next Tab` / Shift+Sends `Show Previous Tab`, rotating 16-variable pulse pool, LED permanently lit via lifecycle activation callback). XS encoder 8 TAB removed (Channel Settings window tabs are not command-accessible — bug log P7). Empty-channel Mute/Solo/Record/Select LEDs are cleared on unassign (`src/midi/index.ts` `trackTitle.mOnTitleChange`).
 
 ## Key files
 

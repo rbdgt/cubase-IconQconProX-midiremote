@@ -4,11 +4,9 @@ import * as pageConfigs from "./page-configs";
 import {
   cuesPages,
   eqPages,
-  quickControlsPages,
+  instrumentPages,
   sendsPages,
-  stripEffectPages,
-  trackChannelPage,
-  vstQuickControlsPage,
+  trackPage,
 } from "./track-page-configs";
 import { Device, MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
@@ -61,14 +59,11 @@ export function bindEncoders(
       pages: [pageConfigs.pan(options.resetPanOnEncoderPush)],
     },
 
-    // Track: page 1 = Quick Controls (direct-access filtered), page 2 = selected-track Channel
-    // input controls (Monitor, Input Gain, Input Phase, Low Cut Freq, High Cut Freq).
+    // Track: single page = Quick Controls 1–8 on XS + selected-track Channel input controls
+    // (Monitor, Input Gain, Input Phase, Low Cut Freq, High Cut Freq) on X.
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).track,
-      pages: [
-        ...safePages("Quick Controls", () => quickControlsPages(hostAccess, options)),
-        ...safePages("Channel", () => [trackChannelPage(hostAccess, options)]),
-      ],
+      pages: safePages("Track", () => [trackPage(hostAccess, options)]),
     },
 
     // EQ
@@ -95,13 +90,11 @@ export function bindEncoders(
     },
 
     // Instrument — Channel ◀ ▶ page the parameter bank of the active page (VST Quick Controls /
-    // strip effects); the Instrument button cycles the pages of this group.
+    // strip effects); the Instrument button cycles the pages of this group. On non-instrument
+    // tracks the VST Quick Controls page hands over to Gate (see instrumentPages).
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).instrument,
-      pages: [
-        ...safePages("VST Quick Controls", () => [vstQuickControlsPage(hostAccess, options)]),
-        ...safePages("Strip Effects", () => stripEffectPages(hostAccess, options)),
-      ],
+      pages: safePages("Instrument", () => instrumentPages(hostAccess, options)),
       mapChannelButtonsToParameterPageNavigation: false,
     },
   ];

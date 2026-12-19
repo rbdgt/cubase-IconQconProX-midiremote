@@ -1,4 +1,4 @@
-import { bindControlSection, bindMouseValueControl } from "./control";
+import { bindControlSection } from "./control";
 import { logCommandAvailability } from "./commandAvailability";
 import { bindEncoders } from "./encoders";
 import { Device, MainDevice } from "/devices";
@@ -144,19 +144,11 @@ export function makeHostMapping(
       }
 
       // Display buttons, 1-8, Modify, Automation, Utility, Transport, Navigation, Jog wheel
-      bindControlSection(page, device, mixerBankZone, globalState, options);
+      bindControlSection(page, device, mixerBankZone, globalState, options, timerUtils, lifecycleCallbacks);
     }
   }
 
   bindEncoders(page, devices, mixerBankChannels, segmentDisplayManager, globalState, options, timerUtils);
-
-  // Sends button (control value under cursor) – this has to be bound after encoders, as it binds an
-  // encoder itself which would be masked by later encoder bindings otherwise.
-  for (const device of devices) {
-    if (device instanceof MainDevice) {
-      bindMouseValueControl(page, device);
-    }
-  }
 
   lifecycleCallbacks.addActivationCallback((context) => {
     globalState.areMotorsActive.set(context, true);
@@ -217,6 +209,7 @@ export function makeHostMapping(
   // reading host callback slots throws `DukValue is uninitialized`.
   page.mOnActivate = (context, mapping) => {
     globalState.activeMapping.set(context, mapping);
+    globalState.activeMappingPlain = mapping;
     logCommandAvailability(mapping);
   };
 }

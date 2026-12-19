@@ -9,7 +9,7 @@ import { EncoderDisplayMode, LedPushEncoder } from "/decorators/surface-elements
 import { Device, MainDevice } from "/devices";
 import type { McuSurfaceOptions, ParameterSlotsLayout } from "/engine/mcu/options";
 import { createElements } from "/util";
-import { jogWheelSubPages } from "../control";
+import { jogWheelState } from "../control";
 import {
   buildTrackPageAssignments,
   chunkEncoders,
@@ -557,6 +557,7 @@ export const focusedInsertEffect = (
       };
     },
     areAssignmentsChannelRelated: false,
+    usesJogWheel: true,
 
     enhanceMapping(encoderPage, pageGroup, mappingDependencies) {
       const { page, mainDevices, globalState, timerUtils } = mappingDependencies;
@@ -570,7 +571,6 @@ export const focusedInsertEffect = (
       let pageActivatedAt = 0;
       // True while the Scrub mode is enabled (Scrub button LED on); gates the wheel paging.
       let scrubModeEnabled = false;
-      let isJogOverrideActive = false;
 
       // --- Cubase UI scaling on the XS encoder 8 (track 8) --------------------------------------
       // Turning the 8th encoder of the first extender unit triggers Cubase's "User Interface
@@ -725,36 +725,6 @@ export const focusedInsertEffect = (
         const sanitized = (currentPluginName || "Plugin").replace(/[^\x00-\x7F]/g, "");
         globalState.activeEncoderPageName.set(context, sanitized);
       };
-      // Switches the "Jog Wheel" sub page area to its binding-less override sub page while the
-      // Plug-In page is active (and back to Scrub/Jog on deactivation).
-      const applyJogOverride = (mapping: MR_ActiveMapping) => {
-        const subPage = jogWheelSubPages.overrideSubPage;
-        if (!subPage) {
-          return;
-        }
-        try {
-          subPage.mAction.mActivate.trigger(mapping);
-          isJogOverrideActive = true;
-        } catch (error) {
-          // ignore trigger errors
-        }
-      };
-      const removeJogOverride = (mapping: MR_ActiveMapping) => {
-        if (!isJogOverrideActive) {
-          return;
-        }
-        const subPage = scrubModeEnabled ? jogWheelSubPages.jog : jogWheelSubPages.scrub;
-        if (!subPage) {
-          return;
-        }
-        try {
-          subPage.mAction.mActivate.trigger(mapping);
-          isJogOverrideActive = false;
-        } catch (error) {
-          // ignore trigger errors
-        }
-      };
-
       // Dedicated sub page area gating the jog-wheel parameter-bank paging on the Plug-In page:
       // active only while the page is active AND the Scrub mode is enabled.
       const wheelPagingArea = page.makeSubPageArea("Plugin Wheel Paging");
@@ -821,9 +791,6 @@ export const focusedInsertEffect = (
         lastMapping = mapping;
         currentSlotTitle = title || "";
         if (encoderPage.isActive.get(context)) {
-          if (!isJogOverrideActive) {
-            applyJogOverride(mapping);
-          }
           setBannerState(context);
         }
       };
@@ -971,13 +938,14 @@ export const focusedInsertEffect = (
           const scrubButton = device.controlSectionElements.buttons.scrub;
           if (scrubButton) {
             scrubButton.addPressCallback((context) => {
+              if (!encoderPage.isActive.get(context)) {
+                return;
+              }
               scrubModeEnabled = !scrubModeEnabled;
-              if (encoderPage.isActive.get(context)) {
-                // Mirror the LED state of the Scrub/Jog toggle and gate the wheel paging.
-                scrubButton.setLedValue(context, scrubModeEnabled ? 1 : 0);
-                if (lastMapping) {
-                  setWheelPaging(lastMapping, scrubModeEnabled);
-                }
+              // Mirror the LED state of the Scrub/Jog toggle and gate the wheel paging.
+              scrubButton.setLedValue(context, scrubModeEnabled ? 1 : 0);
+              if (lastMapping) {
+                setWheelPaging(lastMapping, scrubModeEnabled);
               }
             });
           }
@@ -989,8 +957,13 @@ export const focusedInsertEffect = (
         pageActivatedAt = performance.now();
         originalOnActivated(context);
         if (lastMapping) {
-          applyJogOverride(lastMapping);
           setWheelPaging(lastMapping, scrubModeEnabled);
+        }
+        for (const device of mainDevices) {
+          device.controlSectionElements.buttons.scrub?.setLedValue(
+            context,
+            scrubModeEnabled ? 1 : 0,
+          );
         }
         setBannerState(context);
         setUiScaleDisplay(context, true);
@@ -1002,7 +975,13 @@ export const focusedInsertEffect = (
         originalOnDeactivated(context);
         if (lastMapping) {
           setWheelPaging(lastMapping, false);
-          removeJogOverride(lastMapping);
+        }
+        // Restore the SCRUB button LED to the actual Scrub/Jog wheel mode.
+        for (const device of mainDevices) {
+          device.controlSectionElements.buttons.scrub?.setLedValue(
+            context,
+            jogWheelState.mode === "jog" ? 1 : 0,
+          );
         }
         globalState.activeEncoderPageBannerSuffix.set(context, "");
         setUiScaleDisplay(context, false);

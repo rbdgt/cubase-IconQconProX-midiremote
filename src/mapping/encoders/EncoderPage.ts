@@ -81,11 +81,32 @@ export interface EncoderPageConfig {
   dynamicPageNameSourceIndex?: number;
 
   /**
-   * If provided and it returns true when this page becomes active, the encoder page group skips it
-   * and activates the following page (e.g. the VST Quick Controls page on non-instrument tracks).
-   * Evaluated from a timer callback with the active mapping (DirectAccess is allowed there).
+   * Optional right-aligned banner labels on the top screen top row per unit (defaults to the page
+   * name). Used by views that show different content on the two units (e.g. Track view: Quick
+   * Controls on XS, Channel on X).
    */
-  skipWhen?: (context: MR_ActiveDevice, mapping: MR_ActiveMapping) => boolean;
+  topRowRightText?: { main?: string; extender?: string };
+
+  /**
+   * Synchronous skip predicate used by page navigation (activator button / jog wheel) to avoid
+   * activating pages that would immediately redirect elsewhere (e.g. VST Quick Controls on a track
+   * without an instrument plugin). Must NOT call DirectAccess — use cached probe results only.
+   */
+  skipWhen?: (context: MR_ActiveDevice) => boolean;
+
+  /**
+   * True when this page uses the jog wheel for its own purposes (e.g. the Plug-In page's
+   * parameter-bank paging). While such a page is active, the Jog Wheel's host Jog/Nudge/Zoom
+   * commands are suppressed and the SCRUB button is handled by the page.
+   */
+  usesJogWheel?: boolean;
+
+  /**
+   * Optional jog-wheel page scroll handler. Called before the page group switches to an adjacent
+   * encoder page; return true when the page consumed the step itself (e.g. moved to its next
+   * parameter-bank page).
+   */
+  wheelScroll?: (context: MR_ActiveDevice, direction: 1 | -1) => boolean;
 }
 
 interface SubPages {
@@ -139,7 +160,11 @@ export class EncoderPage {
       (this.dependencies.channelElements[nameSourceIndex] ?? this.dependencies.channelElements[0])
         .encoder;
     firstEncoder.mOnEncoderValueTitleChange.addCallback((context, title1, title2) => {
-      if (this.isActive.get(context) && this.config.useDynamicPageName) {
+      if (
+        this.isActive.get(context) &&
+        this.config.useDynamicPageName &&
+        this.encoderPageGroup.isActiveEncoderPage(context, this)
+      ) {
         // If Cubase provides a plugin name, use it. Otherwise, fall back to "Plugin"
         const rawName = (title1 && title1.trim() !== "") ? title1 : this.config.name;
         const dynamicName = rawName.replace(/[^\x00-\x7F]/g, ""); // Strip non-ASCII characters to keep the LCD happy
@@ -326,29 +351,52 @@ export class EncoderPage {
     }
   }
 
+  /** True when this page should be bypassed by page navigation right now (cached, synchronous). */
+  public isSkippedNow(context: MR_ActiveDevice): boolean {
+    if (!this.config.skipWhen) {
+      return false;
+    }
+    try {
+      return Boolean(this.config.skipWhen(context));
+    } catch (error) {
+      return false;
+    }
+  }
+
+  /** True when this page uses the jog wheel for its own paging. */
+  public usesJogWheel(): boolean {
+    return Boolean(this.config.usesJogWheel);
+  }
+
+  /** Lets the page consume a jog-wheel page scroll step (e.g. its parameter-bank pages). */
+  public handleWheelScroll(context: MR_ActiveDevice, direction: 1 | -1): boolean {
+    if (!this.config.wheelScroll) {
+      return false;
+    }
+    try {
+      return Boolean(this.config.wheelScroll(context, direction));
+    } catch (error) {
+      console.log("[encoders] wheel scroll handler failed: " + error);
+      return false;
+    }
+  }
+
   public enhanceMappingIfApplicable() {
     if (this.config.enhanceMapping) {
       this.config.enhanceMapping(this, this.encoderPageGroup, this.dependencies);
     }
   }
 
-  public hasSkipCondition(): boolean {
-    return Boolean(this.config.skipWhen);
-  }
-
-  public shouldSkipPage(context: MR_ActiveDevice, mapping: MR_ActiveMapping): boolean {
-    if (!this.config.skipWhen) {
-      return false;
-    }
-    try {
-      return Boolean(this.config.skipWhen(context, mapping));
-    } catch (error) {
-      return false;
-    }
-  }
-
   public onActivated(context: MR_ActiveDevice) {
     this.isActive.set(context, true);
+    this.dependencies.globalState.bannerRightTextMain.set(
+      context,
+      this.config.topRowRightText?.main ?? "",
+    );
+    this.dependencies.globalState.bannerRightTextExtender.set(
+      context,
+      this.config.topRowRightText?.extender ?? "",
+    );
 
     const numberOfPages = this.encoderPageGroup.numberOfPages;
     const assignment =
@@ -380,6 +428,8 @@ export class EncoderPage {
 
   public onDeactivated(context: MR_ActiveDevice) {
     this.isActive.set(context, false);
+    this.dependencies.globalState.bannerRightTextMain.set(context, "");
+    this.dependencies.globalState.bannerRightTextExtender.set(context, "");
   }
 
   private onSubPageActivated(flip: boolean, shift: boolean, context: MR_ActiveDevice) {

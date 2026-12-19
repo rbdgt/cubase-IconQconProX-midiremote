@@ -1,12 +1,21 @@
 import { EncoderMappingConfig } from "./EncoderMapper";
 import { EncoderMappingDependencies, EncoderPage, EncoderPageConfig } from "./EncoderPage";
+import { jogWheelState } from "../control";
 import { LedButton } from "/decorators/surface-elements/LedButton";
 import { ContextVariable } from "/util";
 
 export class EncoderPageGroup {
   private static activeInstance = new ContextVariable<EncoderPageGroup | undefined>(undefined);
+  /** Plain reference mirror of `activeInstance` (robust against context identity changes). */
+  private static activeInstancePlain: EncoderPageGroup | undefined;
 
   private activeEncoderPage = new ContextVariable<EncoderPage | undefined>(undefined);
+  /** Plain reference mirror of `activeEncoderPage` (robust against context identity changes). */
+  private activeEncoderPageInstance: EncoderPage | undefined;
+
+  private encoderPages: EncoderPage[] = [];
+  /** Jog wheel page scrolling on multi-page views is gated by the SCRUB button. */
+  private pageScrollEnabled = false;
 
   public readonly numberOfPages: number;
   public readonly activatorButtons: LedButton[];
@@ -23,45 +32,38 @@ export class EncoderPageGroup {
       dependencies.options.mapChannelButtonsToParameterPageNavigation;
 
     const encoderPages = this.createEncoderPages(this.splitEncoderPageConfigs(config.pages));
+    this.encoderPages = encoderPages;
     this.numberOfPages = encoderPages.length;
 
     this.bindEncoderPagesToActivatorButtons(encoderPages);
     this.bindEncoderPagesToChannelButtons(encoderPages);
 
+    // SCRUB button gates jog-wheel page scrolling on multi-page views. While such a view is
+    // active the Jog Wheel sub page area is overridden, so the button's normal Scrub/Jog sub page
+    // toggle does not fire — handle the press here instead (LED mirrors the toggle).
+    for (const device of dependencies.mainDevices) {
+      const scrubButton = device.controlSectionElements.buttons.scrub;
+      if (!scrubButton) {
+        continue;
+      }
+      scrubButton.addPressCallback((context) => {
+        if (this.numberOfPages <= 1) {
+          return;
+        }
+        if (EncoderPageGroup.getActiveInstance(context) !== this) {
+          return;
+        }
+        this.pageScrollEnabled = !this.pageScrollEnabled;
+        scrubButton.setLedValue(context, this.pageScrollEnabled ? 1 : 0);
+        console.log(
+          "[encoders] jog wheel page scrolling " + (this.pageScrollEnabled ? "enabled" : "disabled"),
+        );
+      });
+    }
+
     for (const page of encoderPages) {
       page.enhanceMappingIfApplicable();
     }
-
-    // Pages with a skip condition (e.g. VST Quick Controls on non-instrument tracks) redirect to the
-    // following page in the group when the condition holds (checked from a timer callback, where
-    // DirectAccess and subpage triggers are allowed).
-    let skipCounter = 0;
-    encoderPages.forEach((encoderPage, index) => {
-      if (!encoderPage.hasSkipCondition()) {
-        return;
-      }
-      const nextPage = encoderPages[(index + 1) % encoderPages.length];
-      const originalOnActivated = encoderPage.onActivated.bind(encoderPage);
-      encoderPage.onActivated = (context: MR_ActiveDevice) => {
-        originalOnActivated(context);
-        const skipId = ++skipCounter;
-        this.dependencies.timerUtils.setTimeout(
-          context,
-          "skipPage_" + index + "_" + skipId,
-          (timeoutContext) => {
-            const mapping = this.dependencies.globalState.activeMapping.get(timeoutContext);
-            if (!mapping) {
-              return;
-            }
-            if (encoderPage.shouldSkipPage(timeoutContext, mapping)) {
-              console.log("[encoders] page skipped (page index " + index + " -> next page)");
-              nextPage.subPages.default.mAction.mActivate.trigger(mapping);
-            }
-          },
-          0.12,
-        );
-      };
-    });
   }
 
   /**
@@ -102,28 +104,130 @@ export class EncoderPageGroup {
   }
 
   /**
-   * Maps the activator buttons to cycle through encoder pages in a round-robin fashion
+   * Activator buttons cycle through this group's encoder pages: forward on a normal press,
+   * backward (previous page) when Shift is held. Skippable pages (see `EncoderPageConfig.skipWhen`)
+   * are bypassed in the direction of travel, and page activation targets the sub page mode
+   * (flip/shift) currently active.
    */
-  private bindEncoderPagesToActivatorButtons(encoderPages: EncoderPage[]) {
+  private bindEncoderPagesToActivatorButtons(_encoderPages: EncoderPage[]) {
     for (const activatorButton of this.activatorButtons) {
-      const activatorButtonValue = activatorButton.mSurfaceValue;
-      this.dependencies.page.makeActionBinding(
-        activatorButtonValue,
-        encoderPages[0].subPages.default.mAction.mActivate,
-      );
-
-      let previousSubPages = encoderPages[0].subPages;
-      for (const { subPages: currentSubPages } of encoderPages) {
-        this.dependencies.page
-          .makeActionBinding(activatorButtonValue, currentSubPages.default.mAction.mActivate)
-          .setSubPage(previousSubPages.default);
-        this.dependencies.page
-          .makeActionBinding(activatorButtonValue, currentSubPages.default.mAction.mActivate)
-          .setSubPage(previousSubPages.flip);
-
-        previousSubPages = currentSubPages;
-      }
+      activatorButton.addPressCallback((context) => {
+        const direction = this.dependencies.globalState.isShiftModeActive.get(context) ? -1 : 1;
+        this.navigatePages(context, direction);
+      });
     }
+  }
+
+  public static getActiveInstance(context: MR_ActiveDevice): EncoderPageGroup | undefined {
+    return EncoderPageGroup.activeInstancePlain ?? EncoderPageGroup.activeInstance.get(context);
+  }
+
+  /** True when `encoderPage` is the currently active page of this (active) group. */
+  public isActiveEncoderPage(context: MR_ActiveDevice, encoderPage: EncoderPage): boolean {
+    return (
+      EncoderPageGroup.getActiveInstance(context) === this &&
+      this.getActiveEncoderPage(context) === encoderPage
+    );
+  }
+
+  private getActiveEncoderPage(context: MR_ActiveDevice): EncoderPage | undefined {
+    return this.activeEncoderPageInstance ?? this.activeEncoderPage.get(context);
+  }
+
+  private activatePageSubPage(
+    context: MR_ActiveDevice,
+    encoderPage: EncoderPage,
+    mapping: MR_ActiveMapping,
+  ) {
+    const globalState = this.dependencies.globalState;
+    const flip = Boolean(globalState.isFlipModeActive.get(context));
+    const shift = Boolean(globalState.isShiftModeActive.get(context));
+    const subPages = encoderPage.subPages;
+    const subPage = flip
+      ? shift
+        ? subPages.flipShift
+        : subPages.flip
+      : shift
+        ? subPages.defaultShift
+        : subPages.default;
+    try {
+      subPage.mAction.mActivate.trigger(mapping);
+    } catch (error) {
+      console.log("[encoders] page activation failed: " + error);
+    }
+  }
+
+  /**
+   * Navigates to the next (`direction = 1`) or previous (`direction = -1`) encoder page, wrapping
+   * around and skipping pages whose `skipWhen` predicate currently holds.
+   */
+  public navigatePages(context: MR_ActiveDevice, direction: 1 | -1) {
+    const count = this.encoderPages.length;
+    if (count === 0) {
+      return;
+    }
+    const isCurrentGroup = EncoderPageGroup.getActiveInstance(context) === this;
+    if (isCurrentGroup && count === 1) {
+      return;
+    }
+    const mapping = this.dependencies.globalState.getActiveMapping(context);
+    if (!mapping) {
+      console.log("[encoders] page navigation: no active mapping");
+      return;
+    }
+    const currentPage = isCurrentGroup ? this.getActiveEncoderPage(context) : undefined;
+    const currentIndex = currentPage ? this.encoderPages.indexOf(currentPage) : -1;
+    let index =
+      currentIndex >= 0 ? (currentIndex + direction + count) % count : direction > 0 ? 0 : count - 1;
+    for (let attempt = 0; attempt < count; attempt++) {
+      if (!this.encoderPages[index].isSkippedNow(context)) {
+        break;
+      }
+      index = (index + direction + count) % count;
+    }
+    const target = this.encoderPages[index];
+    if (target === currentPage) {
+      return;
+    }
+    this.activatePageSubPage(context, target, mapping);
+  }
+
+  /**
+   * True when the jog wheel's host Jog/Nudge/Zoom commands must be suppressed for this group:
+   * multi-page views (page scrolling) and single-page views that use the wheel themselves
+   * (Plug-In page).
+   */
+  public shouldSuppressJogCommands(context: MR_ActiveDevice): boolean {
+    if (this.numberOfPages > 1) {
+      return true;
+    }
+    const activePage = this.getActiveEncoderPage(context);
+    return Boolean(activePage && activePage.usesJogWheel());
+  }
+
+  /** Jog wheel rotation on a multi-page group's active page scrolls through its encoder pages. */
+  public handleJogWheel(context: MR_ActiveDevice, integerDifference: number) {
+    if (integerDifference === 0) {
+      return;
+    }
+    if (EncoderPageGroup.getActiveInstance(context) !== this) {
+      return;
+    }
+    if (!this.pageScrollEnabled) {
+      // SCRUB button off: wheel is inert (host Jog/Nudge/Zoom commands are suppressed separately
+      // in the JogWheel decorator, so nothing scrubs or jogs either).
+      return;
+    }
+    const direction = integerDifference < 0 ? -1 : 1;
+    const activePage = this.getActiveEncoderPage(context);
+    if (activePage && activePage.handleWheelScroll(context, direction)) {
+      // The page consumed the step (e.g. moved through its parameter-bank pages).
+      return;
+    }
+    if (this.numberOfPages <= 1) {
+      return;
+    }
+    this.navigatePages(context, direction);
   }
 
   /**
@@ -174,7 +278,7 @@ export class EncoderPageGroup {
           // Light up channel navigation buttons in shift mode
           this.dependencies.globalState.isShiftModeActive.addOnChangeCallback(
             (context, isShiftModeActive) => {
-              if (EncoderPageGroup.activeInstance.get(context) === this) {
+              if (EncoderPageGroup.getActiveInstance(context) === this) {
                 buttons.left.setLedValue(context, +isShiftModeActive);
                 buttons.right.setLedValue(context, +isShiftModeActive);
               }
@@ -197,16 +301,22 @@ export class EncoderPageGroup {
    * (de)activation callbacks.
    */
   onEncoderPageSubPageActivated(context: MR_ActiveDevice, encoderPage: EncoderPage) {
-    const lastActiveEncoderPageGroup = EncoderPageGroup.activeInstance.get(context);
+    const lastActiveEncoderPageGroup = EncoderPageGroup.getActiveInstance(context);
     if (lastActiveEncoderPageGroup !== this) {
-      lastActiveEncoderPageGroup?.onDeactivated(context);
+      if (lastActiveEncoderPageGroup) {
+        lastActiveEncoderPageGroup.onDeactivated(context);
+      }
+      EncoderPageGroup.activeInstancePlain = this;
       EncoderPageGroup.activeInstance.set(context, this);
       this.onActivated(context);
     }
 
-    const lastActiveEncoderPage = this.activeEncoderPage.get(context);
+    const lastActiveEncoderPage = this.getActiveEncoderPage(context);
     if (lastActiveEncoderPage !== encoderPage) {
-      lastActiveEncoderPage?.onDeactivated(context);
+      if (lastActiveEncoderPage) {
+        lastActiveEncoderPage.onDeactivated(context);
+      }
+      this.activeEncoderPageInstance = encoderPage;
       this.activeEncoderPage.set(context, encoderPage);
       encoderPage.onActivated(context);
     }
@@ -214,15 +324,40 @@ export class EncoderPageGroup {
 
   onActivated(context: MR_ActiveDevice) {
     this.setActivatorButtonLeds(context, 1);
+    if (this.numberOfPages > 1) {
+      // Mirror the page-scroll gate on the SCRUB button LED while the view is active.
+      for (const device of this.dependencies.mainDevices) {
+        device.controlSectionElements.buttons.scrub?.setLedValue(
+          context,
+          this.pageScrollEnabled ? 1 : 0,
+        );
+      }
+    }
   }
 
   /**
    * This is invoked when another `EncoderPageGroup` is activated.
    */
   onDeactivated(context: MR_ActiveDevice) {
-    this.activeEncoderPage.get(context)?.onDeactivated(context);
+    const activePage = this.getActiveEncoderPage(context);
+    if (activePage) {
+      activePage.onDeactivated(context);
+    }
+    this.activeEncoderPageInstance = undefined;
     this.activeEncoderPage.set(context, undefined);
+    if (EncoderPageGroup.activeInstancePlain === this) {
+      EncoderPageGroup.activeInstancePlain = undefined;
+    }
 
     this.setActivatorButtonLeds(context, 0);
+    if (this.numberOfPages > 1) {
+      // Restore the SCRUB button LED to the actual Scrub/Jog wheel mode.
+      for (const device of this.dependencies.mainDevices) {
+        device.controlSectionElements.buttons.scrub?.setLedValue(
+          context,
+          jogWheelState.mode === "jog" ? 1 : 0,
+        );
+      }
+    }
   }
 }
