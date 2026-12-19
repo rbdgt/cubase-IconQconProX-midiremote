@@ -485,11 +485,11 @@ export const focusedInsertEffect = (
         // Input: raw CC 23 via an absolute binding. Hardware measurement (2026-12-19, Pro XS):
         // the XS encoder sends ONE CC message per TWO physical detents — CC value 1 for clockwise,
         // 65 for counter-clockwise (pan on that encoder also moves every two detents; every binding
-        // on CC 23 receives the same events, so the XS itself emits them at half rate). Decode:
-        // raw 1..63 → +(raw), raw 65..127 → -(raw - 64), 0/64 ignored. To make one physical detent
-        // change the Cubase scaling by one step, each CC unit triggers TWO scaling pulses
-        // (`DETENTS_PER_CC = 2`).
-        const DETENTS_PER_CC = 2;
+        // on CC 23 receives the same events, so the XS itself emits them at half rate). There is no
+        // event on the odd detent, so one step per physical detent is not possible (build 11 tried
+        // two pulses per CC unit: the scale then jumped two steps on the second detent). Decode the
+        // CC value as 1..63 → +(raw), 65..127 → -(raw - 64) (0/64 ignored) and trigger one scaling
+        // pulse per CC unit — one scale step per CC event, never a double jump.
         const scaleRaw = scaleSurface.makeCustomValueVariable("uiScaleEncoderRaw");
         scaleRaw.mMidiBinding
           .setInputPort(xsScaleEncoderDevice.ports.input)
@@ -511,7 +511,7 @@ export const focusedInsertEffect = (
             return;
           }
           const up = delta > 0;
-          const steps = Math.abs(delta) * DETENTS_PER_CC;
+          const steps = Math.abs(delta);
           for (let i = 0; i < steps; i++) {
             triggerUiScaleCommand(context, up, i * 0.15);
           }

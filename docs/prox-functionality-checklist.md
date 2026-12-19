@@ -201,14 +201,13 @@ assignments leave it blank.
 - [ ] UI scaling has no value display: Cubase only exposes the `Windows` /
   `User Interface Scaling: Increase` / `Decrease` commands (no host value, no current scaling
   readable from scripts — bug log P6). On the Plug-In page the XS encoder 8 (track 8) turns the
-  scaling: raw CC 23 decoded via an absolute binding (`1..63` CW, `65..127` CCW) and, because the
-  Pro XS encoder emits one CC message per TWO physical detents (pan behaves the same), each CC
-  unit triggers two 1→0 command pulses (`DETENTS_PER_CC = 2`) so one physical detent = one scale
-  step. The strip shows a static `Scale` label only; value popups are suppressed for that channel
-  while the page is active and the lower strip row keeps showing the normal meter.
-  **Verifying:** builds 1–9 iterated through several input-path failures and the hardware-rate
-  finding (see bug log hardware row); build 10 (`A1D976D6…7BEA`) is deployed — awaiting final
-  confirmation before sign-off.
+  scaling: raw CC 23 decoded via an absolute binding (`1..63` CW, `65..127` CCW), one 1→0 command
+  pulse per CC unit. The Pro XS encoder emits one CC message per TWO physical detents (pan behaves
+  the same; hardware limitation — build 10's 2× compensation made the second detent jump two
+  steps), so the scale steps once per CC event. The strip shows a static `Scale` label only; value
+  popups are suppressed for that channel while the page is active and the lower strip row keeps
+  showing the normal meter. **Confirmed usable on hardware** (build 11 `33C8884D…4EC3`): one scale
+  step per CC event, no pan leak, no value display, lower strip row = meter.
 
 ## 16. Sign-off procedure (hardware)
 

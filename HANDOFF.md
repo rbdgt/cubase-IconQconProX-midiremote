@@ -14,10 +14,11 @@ control (`feat/ui-scaling-control`, 2026-12-19)** followed — XS encoder 8 on t
 Cubase's UI scaling (`Windows` / `User Interface Scaling: Increase|Decrease`) and shows the step
 value in the strip. Hardware testing found the decisive fact: the Pro XS encoder itself sends **one
 CC message per two physical detents** (CC 1 = CW, CC 65 = CCW; pan on that encoder also moves every
-two detents). Build 10 (`A1D976D6…7BEA`) decodes the raw CC via an absolute binding and triggers two
-command pulses per CC unit so one physical detent = one scale step; static `Scale` label only, lower
-strip row = normal meter. Awaiting final confirmation and merge. Next: confirm on hardware, then
-pick the first 1.3-based feature — see **NEXT STEP (immediate)**.
+two detents), so one step per physical detent is not possible. Build 11 (`33C8884D…4EC3`) decodes
+the raw CC via an absolute binding and triggers one command pulse per CC unit (one scale step per CC
+event, no double jumps; the 2× compensation of build 10 was reverted); static `Scale` label only,
+lower strip row = normal meter. Awaiting merge. Next: pick the first 1.3-based feature — see
+**NEXT STEP (immediate)**.
 
 ## TL;DR status
 
@@ -70,34 +71,36 @@ pick the first 1.3-based feature — see **NEXT STEP (immediate)**.
   on) the jog wheel pages the banks and Jog/Nudge commands are disabled on that page ("Jog Wheel
   Overridden" sub page). No page counter — the API has no page count/index (bug log P1). Findings:
   `docs/api-1.3-opportunities.md` § "Plug-In encoder page findings", bug log P1–P5.
-- **UI scaling control (`feat/ui-scaling-control`, 2026-12-19, build 10 `A1D976D6…7BEA`,
-  371 793 bytes):** on the Plug-In page the **XS encoder 8 (track 8)** adjusts Cubase's UI scaling.
+- **UI scaling control (`feat/ui-scaling-control`, 2026-12-19, build 11 `33C8884D…4EC3`,
+  371 736 bytes):** on the Plug-In page the **XS encoder 8 (track 8)** adjusts Cubase's UI scaling.
   Cubase's key commands `Windows` / `User Interface Scaling: Increase` and `Decrease` are bound to
   hidden surface custom value variables (`uiScaleIncreaseTrigger` / `uiScaleDecreaseTrigger`) and
   pulsed from `focusedInsertEffect.enhanceMapping` (set 1 → reset 0 after 75 ms, 150 ms step
   spacing), because command bindings cannot be triggered programmatically (bug log P6) — the pulse
   is hardware-proven (Cubase scales). Input: a custom value variable (`uiScaleEncoderRaw`) bound
   **absolute** to the XS encoder 8's CC 23 on the extender input port; raw CC value decoded as
-  `1..63 → +(raw)`, `65..127 → -(raw - 64)` (hardware sends CC 1 for CW and CC 65 for CCW).
-  **Hardware fact (2026-12-19):** the Pro XS encoder sends **one CC message per two physical
-  detents** — pan on that encoder also moves every two detents, and every binding on CC 23 sees the
-  same messages (measured with probes). Compensated with `DETENTS_PER_CC = 2`: each CC unit triggers
-  two scaling pulses → one physical detent = one scaling step. The Plug-In page keeps the normal
-  dummy ("unassigned host value") binding for encoder 8, so it has no host side effect. Display:
-  only a static `Scale` label in the primary strip; value popups for that channel are suppressed
-  while the Plug-In page is active (`ChannelTextManager.setParameterValueDisplaySuppressed`), and
-  the lower strip row shows the normal meter (the earlier `Scl+n` / popup counter was dropped — it
-  did not reflect the real scaling; `setSupplementaryOverride` was removed again). Build history:
-  `683B3AC3…0536` shadow variable + old 0→1 pulse (no effect); `C92883CD…4667` skipped the dummy
-  binding → Pan binding of the previous page stayed active; `F91F36D9…CD92` read
-  `mOnProcessValueChange` back → `DukValue is uninitialized`, aborted the mapping mid-way;
-  `6B72A468…907E` host-bound `mEncoderValue` callback → only fired in bursts; `13C1477B…A738` /
-  `64E800A9…E577` relative shadow handler → worked but every 2 detents (host relative decode
-  assumption); `F5661F06…E4AC` raw absolute decode → proved the 2-detents-per-CC hardware rate.
-  Logs: `[ui-scale] setup: …`, `[ui-scale] plugin page activated`, `[ui-scale] raw=… delta=…
-  (active=…)`, `[ui-scale] pulse increase|decrease #n`. `Device.surface` is now exposed;
-  `EncoderMappingDependencies` gained `devices`. **Awaiting final confirmation** (one scale step
-  per physical detent, no value display, lower strip row restored) — see bug log hardware table.
+  `1..63 → +(raw)`, `65..127 → -(raw - 64)` (hardware sends CC 1 for CW and CC 65 for CCW) and one
+  scaling pulse per CC unit. **Hardware fact (2026-12-19):** the Pro XS encoder sends **one CC
+  message per two physical detents** — pan on that encoder also moves every two detents, and every
+  binding on CC 23 sees the same messages (measured with probes). One step per physical detent is
+  therefore impossible: build 10 tried `DETENTS_PER_CC = 2` (two pulses per CC unit) and the scale
+  jumped two steps on the second detent; reverted in build 11 (one step per CC event, no double
+  jumps). The Plug-In page keeps the normal dummy ("unassigned host value") binding for encoder 8,
+  so it has no host side effect. Display: only a static `Scale` label in the primary strip; value
+  popups for that channel are suppressed while the Plug-In page is active
+  (`ChannelTextManager.setParameterValueDisplaySuppressed`), and the lower strip row shows the
+  normal meter (the earlier `Scl+n` / popup counter was dropped — it did not reflect the real
+  scaling; `setSupplementaryOverride` was removed again). Build history: `683B3AC3…0536` shadow
+  variable + old 0→1 pulse (no effect); `C92883CD…4667` skipped the dummy binding → Pan binding of
+  the previous page stayed active; `F91F36D9…CD92` read `mOnProcessValueChange` back → `DukValue is
+  uninitialized`, aborted the mapping mid-way; `6B72A468…907E` host-bound `mEncoderValue` callback
+  → only fired in bursts; `13C1477B…A738` / `64E800A9…E577` relative shadow handler → worked but
+  every 2 detents; `F5661F06…E4AC` raw absolute decode → proved the 2-detents-per-CC hardware rate;
+  `A1D976D6…7BEA` 2× pulse compensation → second detent jumped 2 scale steps (reverted). Logs:
+  `[ui-scale] setup: …`, `[ui-scale] plugin page activated`, `[ui-scale] raw=… delta=… (active=…)`,
+  `[ui-scale] pulse increase|decrease #n`. `Device.surface` is now exposed;
+  `EncoderMappingDependencies` gained `devices`. **Validated as usable** (one scale step per CC
+  event — hardware sends one CC per two physical detents) — ready to merge into `main`.
 - **Hardware-validated 2026-12-09 (Cubase 16):** v2 == original in behaviour. Sign-off in
   `docs/prox-functionality-checklist.md` §16 and `docs/prox-bug-log.md`.
 
@@ -243,17 +246,13 @@ pick the first 1.3-based feature — see **NEXT STEP (immediate)**.
 
 ## NEXT STEP (immediate)
 
-**Confirm UI scaling on hardware (`feat/ui-scaling-control`, build 10 `A1D976D6…7BEA`, deployed):**
-builds 1–9 are summarised in the bug log P6 hardware row. Key finding from the probes: the Pro XS
-encoder sends one CC 23 message per TWO physical detents (CC 1 CW / CC 65 CCW) — pan on that
-encoder also moves every two detents. Build 10 decodes the raw CC via an absolute binding and
-triggers `DETENTS_PER_CC = 2` scaling pulses per CC unit, so one physical detent = one scale step.
-Reload scripts, Script Console (*Log Messages*), Plug-In page, turn XS encoder 8 slowly: expect
-`[ui-scale] raw=1 delta=1 (active=true)` + two `pulse increase` lines per two detents (and `raw=65
-delta=-1` going back). Check: (1) each physical detent changes the scale by one step in both
-directions (not two detents per step any more), (2) strip shows `Scale` and no value changes on
-turn, (3) lower scribble row shows the meter, (4) the encoder does not pan, Pan page works as
-before (pan per two detents = hardware). Then merge into `main` and push.
+**UI scaling control is done — merge `feat/ui-scaling-control` into `main` and push.** Final build 11
+(`33C8884D…4EC3`, deployed): raw CC 23 via absolute binding, one scaling pulse per CC unit (one
+scale step per CC event; the Pro XS encoder sends one CC per two physical detents — hardware
+limitation, pan behaves the same). Build 10's 2× compensation made the second detent jump two steps
+and was reverted. Hardware-confirmed: works per CC event, no pan leak, static `Scale` label, no
+value popup, lower strip row = normal meter, channel 8 pans normally on the Pan page. After merging,
+next up: pick the first API 1.3 feature (below).
 
 The Plug-In encoder page round is done and merged (`feat/plugin-slot-switch`, 2026-12-19): insert
 slot stepping from the controller, banner ` - Insert N`, scrub-wheel parameter-bank paging, bank
@@ -365,9 +364,10 @@ into `main`.
   CC 23 on the extender input port; decode raw CC: `1..63 → +(raw)`, `65..127 → -(raw - 64)`.
   **Hardware fact:** the Pro XS encoder sends one CC message per TWO physical detents (CC 1 CW,
   CC 65 CCW; pan on that encoder also moves every two detents; all bindings on CC 23 see the same
-  events — measured with probes). `DETENTS_PER_CC = 2` compensates so one physical detent = one
-  scale step. The relative-signed-bit decode is a dead end (only fires every two CC units due to the
-  hardware rate and host quantisation). **Do not** read or wrap `mEncoderValue.mOnProcessValueChange`
+  events — measured with probes). One pulse per CC unit (one scale step per CC event); do NOT
+  multiply the pulses per CC (build 10 `DETENTS_PER_CC = 2` made the second detent jump two steps).
+  The relative-signed-bit decode is a dead end (only fires every two CC units due to the hardware
+  rate). **Do not** read or wrap `mEncoderValue.mOnProcessValueChange`
   (host callback slot: reading back throws `DukValue is uninitialized` and aborts the script load
   mid-way — build 3), and the host-bound dummy value gives no per-detent feedback on the Plug-In
   page (build 4: bursts, overshoot). Do **not** skip the Plug-In page's dummy ("unassigned") value
