@@ -27,7 +27,8 @@ function setShiftableButtonsLedValues(
     buttons.edit,
     buttons.modify.undo,
     buttons.modify.save,
-    buttons.utility.soloDefeat,
+    // `buttons.utility.soloDefeat` is handled separately in `src/mapping/index.ts`: its LED is lit
+    // while Shift is held OR any channel is soloed (and it blinks while any channel is soloed).
     buttons.transport.left,
     buttons.transport.right,
     buttons.transport.rewind,

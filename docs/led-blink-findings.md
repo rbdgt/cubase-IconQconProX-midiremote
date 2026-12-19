@@ -95,3 +95,17 @@ What the prototype in `probe/led-blink` did:
     54-61 F1-F8, 62-69 function layer 2. Channel strip buttons: `row * 8 + channel` (0-31).
   - On activation the engine sends note-offs for notes 0-0x75 (`bindLifecycleEvents.resetLeds`) —
     blinking resumes from the ticker afterwards.
+
+## Per-button blink gates (2026-12-19)
+
+`LedButton.setBlinkWhenOn(true, gate?)` accepts an optional gate callback that replaces the global
+record gate (`setLedBlinkGate`) for that button. The ticker evaluates each blink button's gate on
+every tick: active buttons get the blink phase (duplicate sends, rotated order, `timerUtils`
+re-assert as above); inactive ones get `applyBlinkSolid` once when their gate closes.
+
+In use:
+- Record button + per-channel record-enable buttons: global record gate (`mStart && mRecord`).
+- Solo ("Deactivate All Solo", `utility.soloDefeat`): per-button gate = "any banked channel is
+  soloed" (state from the banked channels' `mValue.mSolo.mOnProcessValueChange` in
+  `src/mapping/index.ts`); its LED is lit while Shift is held or a solo is active. Limitation: only
+  channels in the current mixer bank are observable (no global solo host value in the API).

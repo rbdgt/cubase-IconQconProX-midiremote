@@ -137,7 +137,7 @@ assignments leave it blank.
 - [ ] "Sends" button => mouse value control mode (see §9).
 - [ ] Project (bring to front), Mixer (open), Motor (enable/disable fader motors).
 - [ ] Modify: Undo / Redo (Shift+Undo => History), Save (Shift => Save New Version), Revert.
-- [ ] Utility: Instrument/Main => MixConsole history undo/redo; Solo Defeat (Shift => Unmute All) `[API]`.
+- [ ] Utility: Instrument/Main => MixConsole history undo/redo; Solo Defeat (Shift => Unmute All); the Solo button LED is lit while Shift is held or any **banked** channel is soloed, and it **blinks** while any banked channel is soloed (solo state = banked channels' `mValue.mSolo`; solos on tracks outside the current bank are not visible `[API]`).
 - [ ] Edit: Edit Channel Settings (Shift => Close All Plug-in Windows).
 
 ## 9. Mouse value control mode

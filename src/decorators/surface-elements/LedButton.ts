@@ -102,14 +102,20 @@ class LedButtonDecorator {
   };
 
   private blinkWhenOn = false;
+  private blinkGateOverride: (() => boolean) | undefined;
 
   /**
    * Makes the button LED blink while it is logically on (when the LED would otherwise be solid).
    * While the button is logically off, the LED just stays off. The blinking is driven by the ticker
    * in `/midi/ledBlink` (see `docs/led-blink-findings.md`).
+   *
+   * An optional `gate` callback overrides the global blink gate for this button: it blinks while
+   * the callback returns true (e.g. the Solo button blinks while any channel is soloed), instead
+   * of following the global record gate.
    */
-  setBlinkWhenOn = (enabled: boolean) => {
+  setBlinkWhenOn = (enabled: boolean, gate?: () => boolean) => {
     this.blinkWhenOn = enabled;
+    this.blinkGateOverride = enabled ? gate : undefined;
     const index = blinkButtons.indexOf(this);
     if (enabled && index < 0) {
       blinkButtons.push(this);
@@ -117,6 +123,9 @@ class LedButtonDecorator {
       blinkButtons.splice(index, 1);
     }
   };
+
+  /** Returns the per-button blink gate override registered via `setBlinkWhenOn`. */
+  getBlinkGateOverride = () => this.blinkGateOverride;
 
   getNote = () => {
     return this.note;

@@ -62,6 +62,7 @@ first 1.3-based feature — see **NEXT STEP (immediate)**.
   on) the jog wheel pages the banks and Jog/Nudge commands are disabled on that page ("Jog Wheel
   Overridden" sub page). No page counter — the API has no page count/index (bug log P1). Findings:
   `docs/api-1.3-opportunities.md` § "Plug-In encoder page findings", bug log P1–P5.
+- **Solo blink (2026-12-19, `main`):** the Solo ("Deactivate All Solo", `utility.soloDefeat`) button LED is lit while Shift is held or any **banked** channel is soloed and it **blinks** (~4.6 Hz) while any banked channel is soloed. `LedButton.setBlinkWhenOn(true, gate)` now supports a per-button blink gate override; the ticker in `src/midi/ledBlink.ts` evaluates per-button gates (record buttons keep the global record gate). Solo state comes from the banked channels' `mValue.mSolo.mOnProcessValueChange` in `src/mapping/index.ts` (only channels in the current mixer bank are observable — bug log B2).
 - **Hardware-validated 2026-12-09 (Cubase 16):** v2 == original in behaviour. Sign-off in
   `docs/prox-functionality-checklist.md` §16 and `docs/prox-bug-log.md`.
 

@@ -14,7 +14,7 @@ that are available but not yet used.
 | ID | Area | Type | Description | Status | Notes |
 | -- | ---- | ---- | ----------- | ------ | ----- |
 | B1 | Punch | API | Punch button LED doesn't light when "Auto Punch In" is active — no host value exposed. | wontfix | Expected. |
-| B2 | Solo Defeat | API | "Solo Defeat" button doesn't light when a channel is soloed — no host value. | wontfix | Expected. |
+| B2 | Solo Defeat | API | "Solo Defeat" button doesn't light when a channel is soloed — no global host value. | partially fixed (banked channels) | Since 2026-12-19 (`main`) the Solo button LED is lit while Shift is held or any **banked** channel is soloed and it **blinks** while any banked channel is soloed, using the banked channels' `mValue.mSolo` + the new per-button blink gate override (`LedButton.setBlinkWhenOn(true, gate)`, ticker in `src/midi/ledBlink.ts`). Solos on tracks outside the current mixer bank remain invisible (no global solo host value in the API). |
 | B3 | Banking | API | Channel visibility presets don't retarget mixer-bank assignments (`setFollowVisibility` is a teaser). | wontfix | Expected. |
 | B4 | Mouse value mode | API | Encoder LED ring not switched to single-dot in mouse value mode. | wontfix | Expected. |
 | B5 | Assignments | API | Track lacks input/output bus pages; Send lacks bus page; Pan lacks vertical pan. | wontfix | Expected. |

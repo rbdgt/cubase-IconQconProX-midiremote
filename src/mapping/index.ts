@@ -38,9 +38,30 @@ export function makeHostMapping(
 
   mixerBankZone.setFollowVisibility(true);
 
+  // Solo state of the banked channels: the Solo ("Deactivate All Solo") button blinks while at
+  // least one banked channel is soloed, and its LED is lit while Shift is held or a solo is
+  // active. Note: only channels currently in the mixer bank are observable via `mValue.mSolo`.
+  const channelSoloStates: boolean[] = [];
+  let anyChannelSoloed = false;
+  const updateSoloDefeatLed = (context: MR_ActiveDevice) => {
+    anyChannelSoloed = false;
+    for (let i = 0; i < channelSoloStates.length; i++) {
+      if (channelSoloStates[i]) {
+        anyChannelSoloed = true;
+        break;
+      }
+    }
+    const ledOn = anyChannelSoloed || Boolean(globalState.isShiftModeActive.get(context));
+    for (const device of devices) {
+      if (device instanceof MainDevice) {
+        device.controlSectionElements.buttons.utility.soloDefeat.setLedValue(context, ledOn ? 1 : 0);
+      }
+    }
+  };
+
   const mixerBankChannels = devices
   .flatMap((device) => device.channelElements)
-  .map((channelElements) => {
+  .map((channelElements, channelIndex) => {
     const channel = mixerBankZone.makeMixerBankChannel();
 
     // WORKAROUND: Running this block twice keeps mOnTitleChange and 
@@ -59,6 +80,10 @@ export function makeHostMapping(
     // Record-enable buttons blink while the transport is running (gated in `/midi/ledBlink`).
     buttons.record.setBlinkWhenOn(true);
     page.makeValueBinding(buttons.solo.mSurfaceValue, channel.mValue.mSolo).setTypeToggle();
+    channel.mValue.mSolo.mOnProcessValueChange = (context, _mapping, value) => {
+      channelSoloStates[channelIndex] = Boolean(value);
+      updateSoloDefeatLed(context);
+    };
     page.makeValueBinding(buttons.mute.mSurfaceValue, channel.mValue.mMute).setTypeToggle();
     page.makeValueBinding(buttons.select.mSurfaceValue, channel.mValue.mSelected).setTypeToggle();
 
@@ -77,6 +102,20 @@ export function makeHostMapping(
     }
 
     return channel;
+  });
+
+  // The Solo ("Deactivate All Solo") button blinks while any banked channel is soloed: the blink
+  // ticker uses the per-button gate override (see `setBlinkWhenOn` / `/midi/ledBlink`).
+  for (const device of devices) {
+    if (device instanceof MainDevice) {
+      device.controlSectionElements.buttons.utility.soloDefeat.setBlinkWhenOn(
+        true,
+        () => anyChannelSoloed,
+      );
+    }
+  }
+  globalState.isShiftModeActive.addOnChangeCallback((context) => {
+    updateSoloDefeatLed(context);
   });
 
   // The main output channel ("Stereo Out"). This is the same idiom the Cubase factory scripts use:
