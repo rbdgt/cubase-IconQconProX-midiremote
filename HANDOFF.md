@@ -11,14 +11,13 @@ are recorded in `docs/api-1.3-opportunities.md`, and the **Plug-In encoder page 
 (`feat/plugin-slot-switch`, 2026-12-19)** added insert-slot stepping from the controller, the
 ` - Insert N` banner suffix and scrub-wheel bank paging (merged into `main`). The **UI scaling
 control (`feat/ui-scaling-control`, 2026-12-19)** followed — XS encoder 8 on the Plug-In page turns
-Cubase's UI scaling (`Windows` / `User Interface Scaling: Increase|Decrease`) and shows the step
-value in the strip. Hardware testing found the decisive fact: the Pro XS encoder itself sends **one
-CC message per two physical detents** (CC 1 = CW, CC 65 = CCW; pan on that encoder also moves every
-two detents), so one step per physical detent is not possible. Build 11 (`33C8884D…4EC3`) decodes
-the raw CC via an absolute binding and triggers one command pulse per CC unit (one scale step per CC
-event, no double jumps; the 2× compensation of build 10 was reverted); static `Scale` label only,
-lower strip row = normal meter. Awaiting merge. Next: pick the first 1.3-based feature — see
-**NEXT STEP (immediate)**.
+Cubase's UI scaling (`Windows` / `User Interface Scaling: Increase|Decrease`) — and is merged into
+`main` and hardware-validated (2026-12-19, build `33C8884D…4EC3`). Hardware testing found the
+decisive fact: the Pro XS encoder itself sends **one CC message per two physical detents** (CC 1 =
+CW, CC 65 = CCW; pan on that encoder also moves every two detents), so one step per physical detent
+is not possible; the script decodes the raw CC via an absolute binding and triggers one command
+pulse per CC unit (one scale step per CC event; static `Scale` label only, lower strip row = normal
+meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 
 ## TL;DR status
 
@@ -99,21 +98,21 @@ lower strip row = normal meter. Awaiting merge. Next: pick the first 1.3-based f
   `A1D976D6…7BEA` 2× pulse compensation → second detent jumped 2 scale steps (reverted). Logs:
   `[ui-scale] setup: …`, `[ui-scale] plugin page activated`, `[ui-scale] raw=… delta=… (active=…)`,
   `[ui-scale] pulse increase|decrease #n`. `Device.surface` is now exposed;
-  `EncoderMappingDependencies` gained `devices`. **Validated as usable** (one scale step per CC
-  event — hardware sends one CC per two physical detents) — ready to merge into `main`.
+  `EncoderMappingDependencies` gained `devices`. **Hardware-validated (2026-12-19): working as
+  expected** — one scale step per CC event (hardware sends one CC per two physical detents), no pan
+  leak, static `Scale` label, no value popup, lower strip row = meter. Merged into `main` (build 11
+  `33C8884D…4EC3`).
 - **Hardware-validated 2026-12-09 (Cubase 16):** v2 == original in behaviour. Sign-off in
   `docs/prox-functionality-checklist.md` §16 and `docs/prox-bug-log.md`.
 
 ## Branch map
 
 - **`main`** — current state: migration + bug fixes + verify harness + CI + cut-over merge +
-  recording-blink feature + Plug-In encoder page round (`feat/plugin-slot-switch`, merged
-  2026-12-19).
-- **`feat/ui-scaling-control`** — UI scaling on XS encoder 8 of the Plug-In page (2026-12-19, off
-  `main` `d21b400`); awaiting hardware validation before merging.
+  recording-blink feature + Plug-In encoder page round (`feat/plugin-slot-switch`) + UI scaling
+  control (`feat/ui-scaling-control`) — all merged 2026-12-19.
 - Merged branches (`feat/unify-engine`, `feat/surface-factory`, `fix/restore-device-configs`, `NEXT`,
-  `feat/led-blink-record`, `feat/blink-transport-gate`, `probe/blink-sync`) were deleted locally and
-  on origin on 2026-12-18 — all their commits are in `main`.
+  `feat/led-blink-record`, `feat/blink-transport-gate`, `probe/blink-sync`, `feat/plugin-slot-switch`,
+  `feat/ui-scaling-control`) were deleted after merging — all their commits are in `main`.
 - `probe/api13` — temporary API 1.3 probe (local only, not pushed, not merged): commits `d1231d8`,
   `206ae2f`; adds `src/engine/mcu/probe.ts` + a temporary `enhanceMapping` hook in the Pro X
   definition. Keep for reference if more runtime probing is needed.
@@ -246,13 +245,13 @@ lower strip row = normal meter. Awaiting merge. Next: pick the first 1.3-based f
 
 ## NEXT STEP (immediate)
 
-**UI scaling control is done — merge `feat/ui-scaling-control` into `main` and push.** Final build 11
-(`33C8884D…4EC3`, deployed): raw CC 23 via absolute binding, one scaling pulse per CC unit (one
+**UI scaling control is done, merged into `main` and hardware-validated** (build 11
+`33C8884D…4EC3`, deployed): raw CC 23 via absolute binding, one scaling pulse per CC unit (one
 scale step per CC event; the Pro XS encoder sends one CC per two physical detents — hardware
 limitation, pan behaves the same). Build 10's 2× compensation made the second detent jump two steps
 and was reverted. Hardware-confirmed: works per CC event, no pan leak, static `Scale` label, no
-value popup, lower strip row = normal meter, channel 8 pans normally on the Pan page. After merging,
-next up: pick the first API 1.3 feature (below).
+value popup, lower strip row = normal meter, channel 8 pans normally on the Pan page. **Next up:
+pick the first API 1.3 feature** (below).
 
 The Plug-In encoder page round is done and merged (`feat/plugin-slot-switch`, 2026-12-19): insert
 slot stepping from the controller, banner ` - Insert N`, scrub-wheel parameter-bank paging, bank
@@ -276,13 +275,13 @@ feasible on Cubase 16.0.5):
    log P1), and `accessSlotAtIndex()` must not be used (P4).
 
 Start on a new branch off `main` (e.g. `feat/api13-…`). `probe/api13` stays local for reference.
-The Cubase folder currently holds build `683B3AC3…0536` (`feat/ui-scaling-control`, device
-`iCON QCon Pro X`; = Plug-In page round + UI scaling control).
+The Cubase folder currently holds build `33C8884D…4EC3` (`main`, device `iCON QCon Pro X`;
+Plug-In page round + UI scaling control).
 ## REMAINING WORK
 
 The migration, the S1–S7/C4 bug round, the cut-over (device name `iCON QCon Pro X`), the
-recording-blink feature and the Plug-In page round (`feat/plugin-slot-switch`) are done and merged
-into `main`.
+recording-blink feature, the Plug-In page round (`feat/plugin-slot-switch`) and the UI scaling
+control (`feat/ui-scaling-control`) are done, hardware-validated and merged into `main`.
 
 1. **Deferred API 1.3 features** — candidates: `canPerform` gating, DirectAccess numeric readouts,
    plugin browser (see NEXT STEP; probe results and Plug-In page API findings in
