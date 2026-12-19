@@ -441,6 +441,84 @@ export const focusedInsertEffect = (
         }
       };
 
+      const pageTitles = () => {
+        const titles: string[] = [];
+        for (let i = 0; i < 8; i++) {
+          titles.push(mainTitles[i] || "");
+        }
+        return titles;
+      };
+
+      // TEMP probe: dumps the DirectAccess parameter list (titles + automatable flag, `*` =
+      // automatable) of the slot matching the current slot title.
+      const logSlotParameters = (mapping: MR_ActiveMapping) => {
+        try {
+          const da = page.mHostAccess.makeDirectAccess(
+            page.mHostAccess.mTrackSelection.mMixerChannel,
+          );
+          da.activate(mapping);
+          const base = da.getBaseObjectID(mapping);
+          const childCount = da.getNumberOfChildObjects(mapping, base);
+          let insertsId: number | undefined;
+          for (let i = 0; i < childCount; i++) {
+            const id = da.getChildObjectID(mapping, base, i);
+            if (da.getObjectTypeName(mapping, id) === "Inserts") {
+              insertsId = id;
+              break;
+            }
+          }
+          if (typeof insertsId !== "number") {
+            return;
+          }
+          const slotCount = da.getNumberOfChildObjects(mapping, insertsId);
+          for (let s = 0; s < slotCount; s++) {
+            const sid = da.getChildObjectID(mapping, insertsId, s);
+            if (da.getObjectTitle(mapping, sid) !== currentSlotTitle) {
+              continue;
+            }
+            if (da.getNumberOfChildObjects(mapping, sid) <= 0) {
+              return;
+            }
+            const childId = da.getChildObjectID(mapping, sid, 0);
+            const paramCount = da.getNumberOfParameters(mapping, childId);
+            let automatableCount = 0;
+            let line = "";
+            let lineStart = 0;
+            for (let p = 0; p < paramCount; p++) {
+              let entry = "?";
+              try {
+                const tag = da.getParameterTagByIndex(mapping, childId, p);
+                const title = da.getParameterTitle(mapping, childId, tag, 40);
+                const automatable = da.isParameterAutomatable(mapping, childId, tag);
+                if (automatable) {
+                  automatableCount++;
+                }
+                entry = JSON.stringify(title) + (automatable ? "*" : "");
+              } catch (error) {
+                entry = "?";
+              }
+              line += (p > lineStart ? "," : "") + entry;
+              if ((p + 1) % 16 === 0 || p === paramCount - 1) {
+                console.log("[plugin-page] DA params " + lineStart + "-" + p + ": " + line);
+                lineStart = p + 1;
+                line = "";
+              }
+            }
+            console.log(
+              "[plugin-page] DA params slot=" +
+                JSON.stringify(currentSlotTitle) +
+                " count=" +
+                paramCount +
+                " automatable=" +
+                automatableCount,
+            );
+            return;
+          }
+        } catch (error) {
+          console.log("[plugin-page] DA params error: " + String(error));
+        }
+      };
+
       // Auto-discovers the number of parameter banks of the current plugin. The parameter bank
       // zone actions can be triggered programmatically (verified on hardware): reset to the first
       // bank, then step through all banks with mNextBank until the page content signature returns
@@ -464,8 +542,10 @@ export const focusedInsertEffect = (
             if (token !== discoveryToken || !encoderPage.isActive.get(c0)) {
               return;
             }
+            logSlotParameters(mapping);
             const firstSig = pageSignature(c0);
             console.log("[plugin-page] discovery firstSig=" + JSON.stringify(firstSig));
+            console.log("[plugin-page] discovery page0: " + JSON.stringify(pageTitles()));
             const step = (ctx: MR_ActiveDevice, k: number, prevSig: string) => {
               if (token !== discoveryToken || !encoderPage.isActive.get(ctx)) {
                 discoveryRunning = false;
@@ -487,6 +567,7 @@ export const focusedInsertEffect = (
                     return;
                   }
                   const sig = pageSignature(c1);
+                  console.log("[plugin-page] discovery page" + k + ": " + JSON.stringify(pageTitles()));
                   let count = -1;
                   if (sig === firstSig) {
                     // Wrapped around to the first page after k steps: k pages in total.
@@ -718,8 +799,21 @@ export const focusedInsertEffect = (
         mainChannelCount++;
         const pluginEncoder = mappingDependencies.channelElements[i].encoder;
         mainEncoders[mainIndex] = pluginEncoder.mEncoderValue;
-        pluginEncoder.mOnEncoderValueTitleChange.addCallback((context, title1) => {
-          mainTitles[mainIndex] = title1 || "";
+        pluginEncoder.mOnEncoderValueTitleChange.addCallback((context, title1, title2) => {
+          // title1 is the group/plugin title, title2 is the parameter name (see the default
+          // parameter name builder in ChannelTextManager).
+          const parameterName = title2 || "";
+          if (parameterName !== (mainTitles[mainIndex] || "")) {
+            console.log(
+              "[plugin-page] encTitle[" +
+                mainIndex +
+                "]: t1=" +
+                JSON.stringify(title1) +
+                " t2=" +
+                JSON.stringify(parameterName),
+            );
+            mainTitles[mainIndex] = parameterName;
+          }
           if (currentBank === 1 && encoderPage.isActive.get(context)) {
             const signature = pageSignature(context);
             if (isNonEmptySignature(signature)) {
