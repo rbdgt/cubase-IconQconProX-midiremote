@@ -80,7 +80,7 @@ Target hardware: **iCON QCon Pro X** (main) + optional **QCon Pro XS** extenders
 
 ## 4. Function buttons (F1–F16)
 
-- [x] 16 function buttons across **two layers** (F1–F8 normal notes 54–61, F9–F16 layer 2 notes 62–69), each with a Shift variant = 32 command bindings (implemented 2026-12-19, build `5ADEE171…95FF`): Layer 1 = editing Tools (F1 Select, F2 Range, F3 Split, F4 Glue, F5 Mute, F6 Draw, F7 Zoom, F8 Next Tool; Shift = Delete, Trim, Play, Drumstick, Color, Comp, TimeWarp, Previous Tool); Layer 2 = Mixer views/windows (F9 Views: Channel Strip, F10 Views: EQs, F11 Views: Inserts, F12 Views: Sends, F13 Views: Quick Controls, F14 Settings: Open/Close Selected, F15 Show/Hide Lower Zone, F16 Show/Hide Right Zone; Shift = Views: Routing, Views: Cue Sends, Panner Open/Close, Insert 01 Open/Close Editor, Show/Hide Left Zone, Show/Hide Transport Zone, Show Previous Page, Show Next Page).
+- [x] 16 function buttons across **two layers** (F1–F8 notes 54–61, F9–F16 layer-2 notes 62–69), NO Shift variants (implemented 2026-12-19, build `A93B0F42…65305`): Layer 1 = editing Tools (F1 Select, F2 Range, F3 Split, F4 Glue, F5 Mute, F6 Draw, F7 Zoom, F8 Next Tool); Layer 2 = Mixer visibility toggles + unfold (F9 Views: Channel Strip, F10 Views: EQs, F11 Views: Inserts, F12 Views: Sends, F13 Views: Quick Controls, F14 Views: Routing, F15 Views: Cue Sends, F16 Expand: Channel Strip).
 - [x] Default command mapping as above (replaces unassigned state; command bindings have no LED state).
 - [ ] Both layers surface as individual buttons in the editor.
 
