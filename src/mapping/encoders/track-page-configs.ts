@@ -104,9 +104,14 @@ const createTabSwitch = () => {
   };
   const enhance = (encoderPage: EncoderPage, dependencies: EncoderMappingDependencies) => {
     try {
-      const surface =
-        dependencies.devices.find((device) => device.surface)?.surface ??
-        dependencies.mainDevices[0]?.surface;
+      // NOTE: no Array.prototype.find — Cubase's Duktape engine is ES5 in places.
+      let surface = dependencies.mainDevices[0]?.surface;
+      for (const device of dependencies.devices) {
+        if (device.surface) {
+          surface = device.surface;
+          break;
+        }
+      }
       if (!surface) {
         return;
       }
@@ -459,71 +464,13 @@ export const vstQuickControlsPage = (
       return detectInstrumentPlugin(trackPage, mapping) === false;
     },
     enhanceMapping(encoderPage, _pageGroup, mappingDependencies) {
-      const { page, globalState, timerUtils } = mappingDependencies;
+      const { page } = mappingDependencies;
       trackPage = page;
       if (mode !== "main") {
         return;
       }
       tabSwitch.enhance(encoderPage, mappingDependencies);
-
-      // Banner suffix reflects the parameter-bank page: first page = VST QC, following = VST
-      // parameters. No bank-index API exists, so the index is tracked from our own Channel ◀ ▶
-      // bindings after resetting the bank on entering the view.
-      let bankPageIndex = 0;
-      const updateSuffix = (context: MR_ActiveDevice) => {
-        globalState.activeEncoderPageBannerSuffix.set(
-          context,
-          bankPageIndex === 0 ? " - VST QC" : " - VST parameters",
-        );
-      };
-      bindParameterBankPaging(encoderPage, bankZone, mappingDependencies, {
-        onPrev: (context) => {
-          bankPageIndex--;
-          updateSuffix(context);
-        },
-        onNext: (context) => {
-          bankPageIndex++;
-          updateSuffix(context);
-        },
-      });
-      try {
-        bankZone.mOnTitleChange = (_context, _mapping, title) => {
-          console.log("[instrument-view] bank title=" + JSON.stringify(title));
-        };
-      } catch (error) {
-        console.log("[instrument-view] cannot listen to bank titles: " + error);
-      }
-
-      let activationCounter = 0;
-      const originalOnActivated = encoderPage.onActivated.bind(encoderPage);
-      encoderPage.onActivated = (context: MR_ActiveDevice) => {
-        originalOnActivated(context);
-        const activationId = ++activationCounter;
-        timerUtils.setTimeout(
-          context,
-          "vstQcEnter_" + activationId,
-          (timeoutContext) => {
-            const mapping = globalState.activeMapping.get(timeoutContext);
-            if (!mapping) {
-              return;
-            }
-            const hasInstrument = detectInstrumentPlugin(page, mapping);
-            if (hasInstrument === false) {
-              // Non-instrument track: the page-skip logic redirects to Gate.
-              return;
-            }
-            bankPageIndex = 0;
-            bankZone.mAction.mResetBank.trigger(mapping);
-            updateSuffix(timeoutContext);
-          },
-          0.15,
-        );
-      };
-      const originalOnDeactivated = encoderPage.onDeactivated.bind(encoderPage);
-      encoderPage.onDeactivated = (context: MR_ActiveDevice) => {
-        originalOnDeactivated(context);
-        globalState.activeEncoderPageBannerSuffix.set(context, "");
-      };
+      bindParameterBankPaging(encoderPage, bankZone, mappingDependencies);
     },
   };
 };
