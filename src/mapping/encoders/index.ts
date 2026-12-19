@@ -1,4 +1,5 @@
 import { EncoderMapper, EncoderMappingConfig } from "./EncoderMapper";
+import type { EncoderPageConfig } from "./EncoderPage";
 import * as pageConfigs from "./page-configs";
 import {
   cuesPages,
@@ -39,6 +40,20 @@ export function bindEncoders(
 
   const hostAccess = page.mHostAccess;
 
+  // Defensive builder wrapper: a failing view builder (e.g. host object access issues) is logged
+  // instead of aborting the whole mapping build (which would leave every view button dead).
+  const safePages = (
+    viewName: string,
+    build: () => EncoderPageConfig[],
+  ): EncoderPageConfig[] => {
+    try {
+      return build();
+    } catch (error) {
+      console.log("[encoders] failed to build view '" + viewName + "': " + error);
+      return [];
+    }
+  };
+
   let encoderMappingConfigs: EncoderMappingConfig[] = [
     // Pan (Defining Pan first so it is activated by default)
     {
@@ -51,37 +66,48 @@ export function bindEncoders(
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).track,
       pages: [
-        ...quickControlsPages(hostAccess, options),
-        trackChannelPage(hostAccess, options),
+        ...safePages("Quick Controls", () => quickControlsPages(hostAccess, options)),
+        ...safePages("Channel", () => [trackChannelPage(hostAccess, options)]),
       ],
     },
 
     // EQ
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).eq,
-      pages: eqPages(hostAccess, options),
+      pages: safePages("Equalizer", () => eqPages(hostAccess, options)),
     },
 
     // Send: Sends 1 (levels) / Sends 2 (pre/post) / Cues (all cue sends of the selected channel)
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).send,
-      pages: [...sendsPages(hostAccess, options), ...cuesPages(hostAccess, options)],
+      pages: [
+        ...safePages("Sends", () => sendsPages(hostAccess, options)),
+        ...safePages("Cues", () => cuesPages(hostAccess, options)),
+      ],
     },
 
     // Plug-In
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).plugin,
-      pages: [pageConfigs.focusedInsertEffect(hostAccess, options)],
+      pages: [
+        ...safePages("Plugin", () => [pageConfigs.focusedInsertEffect(hostAccess, options)]),
+      ],
     },
 
     // Instrument — Channel ◀ ▶ page the parameter bank of the active page (VST Quick Controls /
     // strip effects); the Instrument button cycles the pages of this group.
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).instrument,
-      pages: [vstQuickControlsPage(hostAccess, options), ...stripEffectPages(hostAccess, options)],
+      pages: [
+        ...safePages("VST Quick Controls", () => [vstQuickControlsPage(hostAccess, options)]),
+        ...safePages("Strip Effects", () => stripEffectPages(hostAccess, options)),
+      ],
       mapChannelButtonsToParameterPageNavigation: false,
     },
   ];
+
+  // Drop groups whose pages all failed to build (an empty group cannot be mapped).
+  encoderMappingConfigs = encoderMappingConfigs.filter((config) => config.pages.length > 0);
 
   if (options.configureEncoderMappings) {
     encoderMappingConfigs = options.configureEncoderMappings(encoderMappingConfigs, page);

@@ -40,33 +40,37 @@ const bindParameterBankPaging = (
     onNext?: (context: MR_ActiveDevice) => void;
   },
 ) => {
-  const { page, mainDevices, options } = mappingDependencies;
-  const actions = bankZone.mAction;
-  const subPages = encoderPage.subPages;
-  for (const device of mainDevices) {
-    const channelButtons = device.controlSectionElements.buttons.navigation.channel;
-    for (const subPage of options.mapChannelButtonsToParameterPageNavigation
-      ? [subPages.default, subPages.flip]
-      : [subPages.defaultShift, subPages.flipShift]) {
-      const previousBinding = page
-        .makeActionBinding(channelButtons.left.mSurfaceValue, actions.mPrevBank)
-        .setSubPage(subPage);
-      if (callbacks?.onPrev) {
-        const onPrev = callbacks.onPrev;
-        previousBinding.mOnValueChange = (context, _mapping, value) => {
-          if (value) onPrev(context);
-        };
-      }
-      const nextBinding = page
-        .makeActionBinding(channelButtons.right.mSurfaceValue, actions.mNextBank)
-        .setSubPage(subPage);
-      if (callbacks?.onNext) {
-        const onNext = callbacks.onNext;
-        nextBinding.mOnValueChange = (context, _mapping, value) => {
-          if (value) onNext(context);
-        };
+  try {
+    const { page, mainDevices, options } = mappingDependencies;
+    const actions = bankZone.mAction;
+    const subPages = encoderPage.subPages;
+    for (const device of mainDevices) {
+      const channelButtons = device.controlSectionElements.buttons.navigation.channel;
+      for (const subPage of options.mapChannelButtonsToParameterPageNavigation
+        ? [subPages.default, subPages.flip]
+        : [subPages.defaultShift, subPages.flipShift]) {
+        const previousBinding = page
+          .makeActionBinding(channelButtons.left.mSurfaceValue, actions.mPrevBank)
+          .setSubPage(subPage);
+        if (callbacks?.onPrev) {
+          const onPrev = callbacks.onPrev;
+          previousBinding.mOnValueChange = (context, _mapping, value) => {
+            if (value) onPrev(context);
+          };
+        }
+        const nextBinding = page
+          .makeActionBinding(channelButtons.right.mSurfaceValue, actions.mNextBank)
+          .setSubPage(subPage);
+        if (callbacks?.onNext) {
+          const onNext = callbacks.onNext;
+          nextBinding.mOnValueChange = (context, _mapping, value) => {
+            if (value) onNext(context);
+          };
+        }
       }
     }
+  } catch (error) {
+    console.log("[encoders] bank paging setup failed: " + error);
   }
 };
 
@@ -99,45 +103,50 @@ const createTabSwitch = () => {
     },
   };
   const enhance = (encoderPage: EncoderPage, dependencies: EncoderMappingDependencies) => {
-    const surface =
-      dependencies.devices.find((device) => device.surface)?.surface ??
-      dependencies.mainDevices[0]?.surface;
-    if (!surface) {
-      return;
-    }
-    const id = ++tabSwitchVariableCounter;
-    const nextVariable = surface.makeCustomValueVariable("channelSettingsNextTabTrigger" + id);
-    const previousVariable = surface.makeCustomValueVariable("channelSettingsPrevTabTrigger" + id);
-    dependencies.page.makeCommandBinding(nextVariable, "Window Zones", "Show Next Tab");
-    dependencies.page.makeCommandBinding(previousVariable, "Window Zones", "Show Previous Tab");
+    try {
+      const surface =
+        dependencies.devices.find((device) => device.surface)?.surface ??
+        dependencies.mainDevices[0]?.surface;
+      if (!surface) {
+        return;
+      }
+      const id = ++tabSwitchVariableCounter;
+      const nextVariable = surface.makeCustomValueVariable("channelSettingsNextTabTrigger" + id);
+      const previousVariable = surface.makeCustomValueVariable("channelSettingsPrevTabTrigger" + id);
+      dependencies.page.makeCommandBinding(nextVariable, "Window Zones", "Show Next Tab");
+      dependencies.page.makeCommandBinding(previousVariable, "Window Zones", "Show Previous Tab");
+      console.log("[tab-switch] command bindings armed (#" + id + ")");
 
-    let pulseCounter = 0;
-    const pulse = (
-      variable: MR_SurfaceCustomValueVariable,
-      context: MR_ActiveDevice,
-      label: string,
-    ) => {
-      const pulseId = ++pulseCounter;
-      dependencies.timerUtils.setTimeout(
-        context,
-        "tabSwitch_" + id + "_" + pulseId,
-        (timeoutContext) => {
-          console.log("[tab-switch] " + label);
-          variable.setProcessValue(timeoutContext, 1);
-          dependencies.timerUtils.setTimeout(
-            timeoutContext,
-            "tabSwitchReset_" + id + "_" + pulseId,
-            (resetContext) => {
-              variable.setProcessValue(resetContext, 0);
-            },
-            0.075,
-          );
-        },
-        0,
-      );
-    };
-    next = (context) => pulse(nextVariable, context, "Show Next Tab");
-    previous = (context) => pulse(previousVariable, context, "Show Previous Tab");
+      let pulseCounter = 0;
+      const pulse = (
+        variable: MR_SurfaceCustomValueVariable,
+        context: MR_ActiveDevice,
+        label: string,
+      ) => {
+        const pulseId = ++pulseCounter;
+        dependencies.timerUtils.setTimeout(
+          context,
+          "tabSwitch_" + id + "_" + pulseId,
+          (timeoutContext) => {
+            console.log("[tab-switch] " + label);
+            variable.setProcessValue(timeoutContext, 1);
+            dependencies.timerUtils.setTimeout(
+              timeoutContext,
+              "tabSwitchReset_" + id + "_" + pulseId,
+              (resetContext) => {
+                variable.setProcessValue(resetContext, 0);
+              },
+              0.075,
+            );
+          },
+          0,
+        );
+      };
+      next = (context) => pulse(nextVariable, context, "Show Next Tab");
+      previous = (context) => pulse(previousVariable, context, "Show Previous Tab");
+    } catch (error) {
+      console.log("[tab-switch] setup failed: " + error);
+    }
   };
   return { assignment, enhance };
 };
@@ -477,9 +486,13 @@ export const vstQuickControlsPage = (
           updateSuffix(context);
         },
       });
-      bankZone.mOnTitleChange = (_context, _mapping, title) => {
-        console.log("[instrument-view] bank title=" + JSON.stringify(title));
-      };
+      try {
+        bankZone.mOnTitleChange = (_context, _mapping, title) => {
+          console.log("[instrument-view] bank title=" + JSON.stringify(title));
+        };
+      } catch (error) {
+        console.log("[instrument-view] cannot listen to bank titles: " + error);
+      }
 
       let activationCounter = 0;
       const originalOnActivated = encoderPage.onActivated.bind(encoderPage);
