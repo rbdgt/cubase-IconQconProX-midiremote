@@ -8,6 +8,7 @@ import {
 import { EncoderDisplayMode, LedPushEncoder } from "/decorators/surface-elements/LedPushEncoder";
 import { Device, MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
+import { RelativeSignedBitCCHandler } from "/midi/RelativeSignedBitCCHandler";
 import { createElements } from "/util";
 import { jogWheelSubPages } from "../control";
 
@@ -459,16 +460,14 @@ export const focusedInsertEffect = (
         }
       };
 
-      // Input source: the XS encoder 8's own surface value (`mEncoderValue`, bound to CC 23 with
-      // `setTypeRelativeSignedBit` by LedPushEncoder.bindToMidi). On the Plug-In page the normal
-      // fallback assignment binds it to the dummy "unassignedEncoderValue" host variable, so turning
-      // it has no host side effect — but the surface value follows the relative encoder and fires
-      // `mOnProcessValueChange(context, value, diff)`. The callback is added through
-      // `addEncoderValueCallback` (never read/replace the host callback slot: reading it back throws
-      // `DukValue is uninitialized` and aborts the script load — that broke the whole mapping in
-      // build 3 `F91F36D9…CD92`). Do NOT add a second variable bound to CC 23 (first build: received
-      // nothing) and do NOT skip the dummy binding (second build: the Pan binding of the previously
-      // active page stayed active and encoder 8 kept panning channel 8).
+      // Input source: a `RelativeSignedBitCCHandler` shadow variable bound to the XS encoder 8's raw
+      // CC 23 on the extender input port (the same proven mechanism the jog wheel uses on CC 60).
+      // Reading the encoder element's own host-bound value (`mEncoderValue`) was tried in build 4
+      // (`6B72A468…907E`): on the Plug-In page it is bound to the dummy "unassigned" host value, so
+      // its callback only fired in bursts (no per-detent feedback → overshoot, directions fighting).
+      // The shadow variable sees every CC message directly. Do NOT skip the dummy value binding
+      // (build 2: the previous page's Pan binding stayed active) and never read callback slots back
+      // (build 3: DukValue crash).
       const scaleEncoder =
         xsScaleEncoderIndex >= 0
           ? mappingDependencies.channelElements[xsScaleEncoderIndex]?.encoder
@@ -483,31 +482,19 @@ export const focusedInsertEffect = (
           " commandBindings=" +
           Boolean(uiScaleIncreaseVariable && uiScaleDecreaseVariable),
       );
-      let lastScaleValue: number | undefined;
-      if (scaleEncoder) {
-        scaleEncoder.addEncoderValueCallback((context, value, diff) => {
-          if (!encoderPage.isActive.get(context)) {
-            lastScaleValue = value;
-            return;
-          }
-          let delta = typeof diff === "number" && diff !== 0 ? diff : 0;
-          if (delta === 0 && typeof lastScaleValue === "number") {
-            delta = value - lastScaleValue;
-          }
-          lastScaleValue = value;
-          let integerDifference = Math.round(delta * 0x7f);
-          if (delta !== 0 && integerDifference === 0) {
-            integerDifference = delta > 0 ? 1 : -1;
-          }
+      if (scaleSurface && xsScaleEncoderDevice) {
+        const scaleHandler = new RelativeSignedBitCCHandler(scaleSurface);
+        scaleHandler.bindToCC(xsScaleEncoderDevice.ports.input, xsScaleEncoderCC);
+        scaleHandler.onDifferenceReceived = (context, _difference, integerDifference) => {
           console.log(
-            "[ui-scale] ev value=" +
-              value.toFixed(4) +
-              " diff=" +
-              delta.toFixed(4) +
-              " -> " +
-              integerDifference,
+            "[ui-scale] cc " +
+              (integerDifference > 0 ? "+" : "") +
+              integerDifference +
+              " (active=" +
+              encoderPage.isActive.get(context) +
+              ")",
           );
-          if (integerDifference === 0) {
+          if (integerDifference === 0 || !encoderPage.isActive.get(context)) {
             return;
           }
           const up = integerDifference > 0;
@@ -526,7 +513,7 @@ export const focusedInsertEffect = (
             triggerUiScaleCommand(context, up, i * 0.15);
           }
           updateUiScaleDisplay(context, true);
-        });
+        };
       }
 
       const setBannerState = (context: MR_ActiveDevice) => {
@@ -797,7 +784,6 @@ export const focusedInsertEffect = (
       const originalOnActivated = encoderPage.onActivated.bind(encoderPage);
       encoderPage.onActivated = (context: MR_ActiveDevice) => {
         pageActivatedAt = performance.now();
-        lastScaleValue = undefined;
         originalOnActivated(context);
         if (lastMapping) {
           applyJogOverride(lastMapping);
