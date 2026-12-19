@@ -49,9 +49,6 @@ class LedButtonDecorator {
   setLedValue = (context: MR_ActiveDevice, value: number) => {
     this.ledValue.set(context, value);
     this.logicalOn.set(context, value ? 1 : 0);
-    console.log(
-      "[led] setLedValue note=" + this.note + " value=" + value + " hasPorts=" + Boolean(this.ports),
-    );
     this.sendNoteOn(context, value);
   };
 
@@ -74,7 +71,6 @@ class LedButtonDecorator {
     this.shadowValue.mMidiBinding.setInputPort(ports.input).bindToNote(channelNumber, note);
     this.shadowValue.mOnProcessValueChange = (context, newValue) => {
       if (newValue) {
-        console.log("[btn] press note " + note);
         for (const callback of this.pressCallbacks) {
           callback(context);
         }
@@ -106,20 +102,14 @@ class LedButtonDecorator {
   };
 
   private blinkWhenOn = false;
-  private blinkGateOverride: (() => boolean) | undefined;
 
   /**
    * Makes the button LED blink while it is logically on (when the LED would otherwise be solid).
    * While the button is logically off, the LED just stays off. The blinking is driven by the ticker
    * in `/midi/ledBlink` (see `docs/led-blink-findings.md`).
-   *
-   * An optional `gate` callback overrides the global blink gate for this button: it blinks while
-   * the callback returns true (e.g. the Solo button blinks while any channel is soloed), instead
-   * of following the global record gate.
    */
-  setBlinkWhenOn = (enabled: boolean, gate?: () => boolean) => {
+  setBlinkWhenOn = (enabled: boolean) => {
     this.blinkWhenOn = enabled;
-    this.blinkGateOverride = enabled ? gate : undefined;
     const index = blinkButtons.indexOf(this);
     if (enabled && index < 0) {
       blinkButtons.push(this);
@@ -127,9 +117,6 @@ class LedButtonDecorator {
       blinkButtons.splice(index, 1);
     }
   };
-
-  /** Returns the per-button blink gate override registered via `setBlinkWhenOn`. */
-  getBlinkGateOverride = () => this.blinkGateOverride;
 
   getNote = () => {
     return this.note;
@@ -148,16 +135,6 @@ class LedButtonDecorator {
    */
   applyBlinkPhase = (context: MR_ActiveDevice, phaseOn: boolean) => {
     if (!this.blinkWhenOn || !this.logicalOn.get(context)) {
-      if (this.blinkWhenOn) {
-        console.log(
-          "[led] blink skipped note=" +
-            this.note +
-            " blinkWhenOn=" +
-            this.blinkWhenOn +
-            " logicalOn=" +
-            this.logicalOn.get(context),
-        );
-      }
       return;
     }
     const velocity = phaseOn ? 1 : 0;

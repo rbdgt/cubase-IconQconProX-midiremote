@@ -38,35 +38,9 @@ export function makeHostMapping(
 
   mixerBankZone.setFollowVisibility(true);
 
-  // Solo state of the banked channels: the Solo ("Deactivate All Solo") button blinks while at
-  // least one banked channel is soloed, and its LED is lit while Shift is held or a solo is
-  // active. Note: only channels currently in the mixer bank are observable via `mValue.mSolo`.
-  const channelSoloStates: boolean[] = [];
-  let anyChannelSoloed = false;
-  let soloDefeatLedOn = false;
-  const updateSoloDefeatLed = (context: MR_ActiveDevice) => {
-    anyChannelSoloed = false;
-    for (let i = 0; i < channelSoloStates.length; i++) {
-      if (channelSoloStates[i]) {
-        anyChannelSoloed = true;
-        break;
-      }
-    }
-    const ledOn = anyChannelSoloed || Boolean(globalState.isShiftModeActive.get(context));
-    if (ledOn !== soloDefeatLedOn) {
-      soloDefeatLedOn = ledOn;
-      console.log("[solo] ledOn -> " + ledOn + " (soloed=" + anyChannelSoloed + ")");
-    }
-    for (const device of devices) {
-      if (device instanceof MainDevice) {
-        device.controlSectionElements.buttons.utility.soloDefeat.setLedValue(context, ledOn ? 1 : 0);
-      }
-    }
-  };
-
   const mixerBankChannels = devices
   .flatMap((device) => device.channelElements)
-  .map((channelElements, channelIndex) => {
+  .map((channelElements) => {
     const channel = mixerBankZone.makeMixerBankChannel();
 
     // WORKAROUND: Running this block twice keeps mOnTitleChange and 
@@ -85,16 +59,6 @@ export function makeHostMapping(
     // Record-enable buttons blink while the transport is running (gated in `/midi/ledBlink`).
     buttons.record.setBlinkWhenOn(true);
     page.makeValueBinding(buttons.solo.mSurfaceValue, channel.mValue.mSolo).setTypeToggle();
-    // Solo state for the Solo-button blink: the bound surface value callback fires on solo state
-    // changes (host/mouse and button presses); the host value callback is kept as an extra trigger.
-    buttons.solo.onSurfaceValueChange.addCallback((context, value) => {
-      channelSoloStates[channelIndex] = Boolean(value);
-      updateSoloDefeatLed(context);
-    });
-    channel.mValue.mSolo.mOnProcessValueChange = (context, _mapping, value) => {
-      channelSoloStates[channelIndex] = Boolean(value);
-      updateSoloDefeatLed(context);
-    };
     page.makeValueBinding(buttons.mute.mSurfaceValue, channel.mValue.mMute).setTypeToggle();
     page.makeValueBinding(buttons.select.mSurfaceValue, channel.mValue.mSelected).setTypeToggle();
 
@@ -113,124 +77,6 @@ export function makeHostMapping(
     }
 
     return channel;
-  });
-
-  // The Solo ("Deactivate All Solo") button blinks while any banked channel is soloed: the blink
-  // ticker uses the per-button gate override (see `setBlinkWhenOn` / `/midi/ledBlink`).
-  for (const device of devices) {
-    if (device instanceof MainDevice) {
-      device.controlSectionElements.buttons.utility.soloDefeat.setBlinkWhenOn(
-        true,
-        () => anyChannelSoloed,
-      );
-    }
-  }
-  globalState.isShiftModeActive.addOnChangeCallback((context) => {
-    updateSoloDefeatLed(context);
-  });
-  // TEMP button/LED sweep: after activation, lights every control-section button note (40..101)
-  // once in order, logging note + label so the physical layout / LED notes can be verified.
-  const controlSectionButtonLabels = [
-    "Track", "Send", "Pan", "PlugIn", "EQ", "Instrument",
-    "BankLeft", "BankRight", "ChannelLeft", "ChannelRight",
-    "Flip", "Edit", "Display", "TimeMode",
-    "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8",
-    "F9", "F10", "F11", "F12", "F13", "F14", "F15", "F16",
-    "Undo", "Redo", "Save", "Revert",
-    "Read", "Write", "Sends", "Project", "Mixer", "Motor",
-    "UtilityInstrument", "UtilityMain", "SoloDefeat", "Shift",
-    "TransportLeft", "TransportRight", "Cycle", "Punch",
-    "MarkerPrev", "MarkerAdd", "MarkerNext",
-    "Rewind", "Forward", "Stop", "Play", "Record",
-    "DirUp", "DirDown", "DirLeft", "DirRight", "DirCenter", "Scrub",
-  ];
-  const btnSweepSend = (
-    ctx: MR_ActiveDevice,
-    note: number,
-    velocity: number,
-    channel: number,
-  ) => {
-    for (const device of devices) {
-      if (device instanceof MainDevice) {
-        device.ports.output.sendNoteOn(ctx, note, velocity, channel);
-      }
-    }
-  };
-  const runNoteSweep = (
-    context: MR_ActiveDevice,
-    notes: number[],
-    interval: number,
-    tag: string,
-    labelFor: (note: number) => string,
-    onDone: (ctx: MR_ActiveDevice) => void,
-  ) => {
-    let index = 0;
-    const step = (ctx: MR_ActiveDevice) => {
-      if (index > 0) {
-        btnSweepSend(ctx, notes[index - 1], 0, 0);
-      }
-      if (index >= notes.length) {
-        console.log("[" + tag + "] sweep done");
-        onDone(ctx);
-        return;
-      }
-      const note = notes[index];
-      console.log("[" + tag + "] " + labelFor(note));
-      btnSweepSend(ctx, note, 1, 0);
-      index++;
-      // Unique timeout ID per step: the timer tick deletes the entry after invoking the callback,
-      // which would remove a timeout re-registered under the same ID.
-      timerUtils.setTimeout(ctx, tag + index, (next) => step(next), interval);
-    };
-    step(context);
-  };
-  lifecycleCallbacks.addActivationCallback((context) => {
-    updateSoloDefeatLed(context);
-    timerUtils.setTimeout(
-      context,
-      "btnTestStart",
-      (startContext) => {
-        // Extended sweep (the 40..101 control-section sweep was run in the previous diagnostic
-        // build): all remaining notes 0..39 and 102..127, then note 82 on MIDI channels 1..15.
-        const otherNotes: number[] = [];
-        for (let n = 0; n <= 39; n++) {
-          otherNotes.push(n);
-        }
-        for (let n = 102; n <= 127; n++) {
-          otherNotes.push(n);
-        }
-        runNoteSweep(
-          startContext,
-          otherNotes,
-          0.5,
-          "btn-test2",
-          (note) => "note " + note,
-          (afterNotes) => {
-            let channel = 1;
-            const stepChannel = (cctx: MR_ActiveDevice) => {
-              if (channel > 15) {
-                console.log("[btn-test3] channel sweep done");
-                return;
-              }
-              const ch = channel++;
-              console.log("[btn-test3] note 82 channel " + ch);
-              btnSweepSend(cctx, 82, 1, ch);
-              timerUtils.setTimeout(
-                cctx,
-                "btnTest3_" + ch,
-                (nextContext) => {
-                  btnSweepSend(nextContext, 82, 0, ch);
-                  stepChannel(nextContext);
-                },
-                0.5,
-              );
-            };
-            stepChannel(afterNotes);
-          },
-        );
-      },
-      2.5,
-    );
   });
 
   // The main output channel ("Stereo Out"). This is the same idiom the Cubase factory scripts use:
