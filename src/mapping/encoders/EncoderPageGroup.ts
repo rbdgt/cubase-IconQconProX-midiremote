@@ -10,12 +10,17 @@ export class EncoderPageGroup {
 
   public readonly numberOfPages: number;
   public readonly activatorButtons: LedButton[];
+  /** Whether the Channel ◀ ▶ buttons page through this group (see `EncoderMappingConfig`). */
+  private readonly useChannelButtonsForPages: boolean;
 
   constructor(
     private dependencies: EncoderMappingDependencies,
     config: EncoderMappingConfig,
   ) {
     this.activatorButtons = dependencies.mainDevices.map(config.activatorButtonSelector);
+    this.useChannelButtonsForPages =
+      config.mapChannelButtonsToParameterPageNavigation ??
+      dependencies.options.mapChannelButtonsToParameterPageNavigation;
 
     const encoderPages = this.createEncoderPages(this.splitEncoderPageConfigs(config.pages));
     this.numberOfPages = encoderPages.length;
@@ -95,7 +100,13 @@ export class EncoderPageGroup {
    * group has multiple pages) when Shift is held.
    */
   private bindEncoderPagesToChannelButtons(encoderPages: EncoderPage[]) {
-    const mapChannelButtons = this.dependencies.options.mapChannelButtonsToParameterPageNavigation;
+    if (!this.useChannelButtonsForPages) {
+      // This group pages its parameter banks with the Channel ◀ ▶ buttons itself (see
+      // bindParameterBankPaging in track-page-configs); leave Shift+Channel to the unscoped bank
+      // shift and cycle encoder pages with the activator button.
+      return;
+    }
+    const mapChannelButtons = this.useChannelButtonsForPages;
 
     if (encoderPages.length > 1) {
       for (const [index, encoderPage] of encoderPages.entries()) {

@@ -73,7 +73,18 @@ export interface McuSurfaceOptions {
    * default `EncoderMappingConfig[]` and the mapping page; returns the configs to use.
    */
   configureEncoderMappings?: (configs: any[], page: MR_FactoryMappingPage) => any[];
+
+  /**
+   * Layout of track-focused encoder pages (`"main"` = 8 parameter slots on the main unit X plus
+   * utility controls on the extender XS, like the Plug-In page; `"all"` = the previous 16-slot
+   * spread across both units). When omitted, each view uses its own default (currently `"main"`).
+   * Individual views can be switched by changing their default in `page-configs.ts`.
+   */
+  parameterSlots?: ParameterSlotsLayout;
 }
+
+/** Where the parameter slots of a track-focused encoder page live (see `McuSurfaceOptions`). */
+export type ParameterSlotsLayout = "main" | "all";
 
 /** The Pro X defaults, as previously declared in `src/config.ts` / `CONFIGURATION`. */
 export const defaultMcuOptions: McuSurfaceOptions = {

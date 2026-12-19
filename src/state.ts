@@ -19,6 +19,8 @@ export const createGlobalState = (flipDisplayRowsByDefault = false) => ({
   activeEncoderPageName: new ObservableContextVariable(""),
   /** Appended to the selected track name in the global LCD banner (e.g. " - Insert 3"). */
   activeEncoderPageBannerSuffix: new ObservableContextVariable(""),
+  /** True while the active encoder page draws the global banner only on the main (X) unit. */
+  bannerOnMainDeviceOnly: new BooleanContextVariable(),
   /**
    * The currently active mapping (set on `page.mOnActivate`). Needed for DirectAccess calls and the
    * command availability report; DirectAccess itself must only be used from timer callbacks.

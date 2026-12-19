@@ -1,5 +1,12 @@
 import { EncoderMapper, EncoderMappingConfig } from "./EncoderMapper";
 import * as pageConfigs from "./page-configs";
+import {
+  eqPages,
+  quickControlsPages,
+  sendsPages,
+  stripEffectPages,
+  vstQuickControlsPage,
+} from "./track-page-configs";
 import { Device, MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { SegmentDisplayManager } from "/midi/managers/SegmentDisplayManager";
@@ -42,7 +49,7 @@ export function bindEncoders(
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).track,
       pages: [
-        pageConfigs.trackQuickControls(hostAccess),
+        ...quickControlsPages(hostAccess, options),
         pageConfigs.monitor,
         pageConfigs.inputGain,
         pageConfigs.inputPhase,
@@ -54,13 +61,13 @@ export function bindEncoders(
     // EQ
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).eq,
-      pages: [pageConfigs.eq(hostAccess)],
+      pages: eqPages(hostAccess, options),
     },
 
     // Send
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).send,
-      pages: [pageConfigs.sends(hostAccess), ...pageConfigs.allAvailableCuePages],
+      pages: [...sendsPages(hostAccess, options), ...pageConfigs.allAvailableCuePages],
     },
 
     // Plug-In
@@ -69,18 +76,12 @@ export function bindEncoders(
       pages: [pageConfigs.focusedInsertEffect(hostAccess, options)],
     },
 
-    // Instrument
+    // Instrument — Channel ◀ ▶ page the parameter bank of the active page (VST Quick Controls /
+    // strip effects); the Instrument button cycles the pages of this group.
     {
       activatorButtonSelector: (device) => selectAssignButtons(device).instrument,
-      pages: [
-        pageConfigs.vstQuickControls(hostAccess), 
-        // --- REPLACE THE BUNDLED "stripEffects" WITH THESE: ---
-        pageConfigs.stripEffectGate(hostAccess),
-        pageConfigs.stripEffectCompressor(hostAccess),
-        pageConfigs.stripEffectTools(hostAccess),
-        pageConfigs.stripEffectSaturator(hostAccess),
-        pageConfigs.stripEffectLimiter(hostAccess)
-      ],
+      pages: [vstQuickControlsPage(hostAccess, options), ...stripEffectPages(hostAccess, options)],
+      mapChannelButtonsToParameterPageNavigation: false,
     },
   ];
 

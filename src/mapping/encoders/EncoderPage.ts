@@ -72,6 +72,19 @@ export interface EncoderPageConfig {
 
   /** If true, the banner will dynamically follow the plugin's actual name. */
   useDynamicPageName?: boolean;
+
+  /**
+   * Encoder index whose value title drives the dynamic page name (default 0). Track-focused pages
+   * in the `"main"` layout put their parameters on the main unit encoders, so the plugin title
+   * comes from there instead of encoder 0 (XS).
+   */
+  dynamicPageNameSourceIndex?: number;
+
+  /**
+   * If true, the global LCD banner is drawn only on the main (X) unit's top screen; the extender
+   * (XS) top screen banner row is cleared (used by the track-focused views in the `"main"` layout).
+   */
+  bannerOnMainDeviceOnly?: boolean;
 }
 
 interface SubPages {
@@ -120,7 +133,10 @@ export class EncoderPage {
     this.bindSubPages();
 
     // --- NEW LOGIC: Hook up dynamic page naming (e.g., for Plugins) ---
-    const firstEncoder = this.dependencies.channelElements[0].encoder;
+    const nameSourceIndex = this.config.dynamicPageNameSourceIndex ?? 0;
+    const firstEncoder =
+      (this.dependencies.channelElements[nameSourceIndex] ?? this.dependencies.channelElements[0])
+        .encoder;
     firstEncoder.mOnEncoderValueTitleChange.addCallback((context, title1, title2) => {
       if (this.isActive.get(context) && this.config.useDynamicPageName) {
         // If Cubase provides a plugin name, use it. Otherwise, fall back to "Plugin"
@@ -317,6 +333,10 @@ export class EncoderPage {
 
   public onActivated(context: MR_ActiveDevice) {
     this.isActive.set(context, true);
+    this.dependencies.globalState.bannerOnMainDeviceOnly.set(
+      context,
+      Boolean(this.config.bannerOnMainDeviceOnly),
+    );
 
     const numberOfPages = this.encoderPageGroup.numberOfPages;
     const assignment =
@@ -348,6 +368,7 @@ export class EncoderPage {
 
   public onDeactivated(context: MR_ActiveDevice) {
     this.isActive.set(context, false);
+    this.dependencies.globalState.bannerOnMainDeviceOnly.set(context, false);
   }
 
   private onSubPageActivated(flip: boolean, shift: boolean, context: MR_ActiveDevice) {

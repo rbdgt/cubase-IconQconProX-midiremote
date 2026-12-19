@@ -7,9 +7,15 @@ import {
 } from "./EncoderPage";
 import { EncoderDisplayMode, LedPushEncoder } from "/decorators/surface-elements/LedPushEncoder";
 import { Device, MainDevice } from "/devices";
-import type { McuSurfaceOptions } from "/engine/mcu/options";
+import type { McuSurfaceOptions, ParameterSlotsLayout } from "/engine/mcu/options";
 import { createElements } from "/util";
 import { jogWheelSubPages } from "../control";
+import {
+  buildTrackPageAssignments,
+  chunkEncoders,
+  emptyEncoderAssignment,
+  resolveParameterSlots,
+} from "./assignments";
 
 const sendSlotsCount = mDefaults.getNumberOfSendSlots();
 
@@ -18,6 +24,41 @@ const invertEncoderValueIfOneOrZero = (context: MR_ActiveDevice, encoder: LedPus
   if (encoderValue === 0 || encoderValue === 1) {
     encoder.mEncoderValue.setProcessValue(context, 1 - encoderValue);
   }
+};
+
+/**
+ * Binds the main devices' Channel ◀ ▶ buttons to a plugin parameter bank zone (prev/next bank) on
+ * a track-focused page in the `"main"` layout — the same paging the Plug-In page uses, without the
+ * jog-wheel override. Subpage placement matches `mapChannelButtonsToParameterPageNavigation`.
+ */
+const bindParameterBankPaging = (
+  encoderPage: EncoderPage,
+  bankZone: MR_HostPluginParameterBankZone,
+  mappingDependencies: EncoderMappingDependencies,
+) => {
+  const { page, mainDevices, options } = mappingDependencies;
+  const actions = bankZone.mAction;
+  const subPages = encoderPage.subPages;
+  for (const device of mainDevices) {
+    const channelButtons = device.controlSectionElements.buttons.navigation.channel;
+    for (const subPage of options.mapChannelButtonsToParameterPageNavigation
+      ? [subPages.default, subPages.flip]
+      : [subPages.defaultShift, subPages.flipShift]) {
+      page
+        .makeActionBinding(channelButtons.left.mSurfaceValue, actions.mPrevBank)
+        .setSubPage(subPage);
+      page
+        .makeActionBinding(channelButtons.right.mSurfaceValue, actions.mNextBank)
+        .setSubPage(subPage);
+    }
+  }
+};
+
+/** X encoder index (0..15) of the first main-unit encoder, from the configured device order. */
+const mainDeviceFirstEncoderIndex = (options?: McuSurfaceOptions) => {
+  const deviceKinds = options?.devices ?? ["extender", "main"];
+  const index = deviceKinds.indexOf("main");
+  return (index >= 0 ? index : 1) * 8;
 };
 
 export const pan = (resetPanOnEncoderPush: boolean): EncoderPageConfig => ({

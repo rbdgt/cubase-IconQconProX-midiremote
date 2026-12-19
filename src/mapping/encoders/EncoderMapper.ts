@@ -19,6 +19,14 @@ export interface EncoderMappingConfig {
   activatorButtonSelector: (device: MainDevice) => LedButton;
 
   pages: EncoderPageConfig[];
+
+  /**
+   * Overrides `options.mapChannelButtonsToParameterPageNavigation` for this group. Used for groups
+   * whose pages page a parameter bank with the Channel ◀ ▶ buttons themselves (e.g. the Instrument
+   * group: VST Quick Controls / strip effects) and therefore cycle pages only via the activator
+   * button.
+   */
+  mapChannelButtonsToParameterPageNavigation?: boolean;
 }
 
 export class EncoderMapper {

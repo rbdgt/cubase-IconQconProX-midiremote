@@ -55,10 +55,22 @@ export class LcdManager {
     globalState.activeEncoderPageBannerSuffix.addOnChangeCallback((context) => {
       this.redrawBanner(context);
     });
+
+    // Listen for pages that draw the banner only on the main (X) unit
+    globalState.bannerOnMainDeviceOnly.addOnChangeCallback((context) => {
+      this.redrawBanner(context);
+    });
   }
 
   private redrawBanner(context: MR_ActiveDevice) {
     if (this.channelTextManagers[0].isParameterChannelRelated) {
+      return;
+    }
+    // Track-focused pages in the "main" layout keep the extender (XS) top screen for their own
+    // utility labels; clear the banner row there instead of drawing the global banner.
+    if (this.globalState.bannerOnMainDeviceOnly.get(context) && this.device.ports.isExtender) {
+      const row = 1 - +this.globalState.areDisplayRowsFlipped.get(context);
+      this.sendText(context, row * 56, LcdManager.makeSpaces(56), false);
       return;
     }
     const trackName =
