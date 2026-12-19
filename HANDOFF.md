@@ -323,6 +323,13 @@ into `main`.
   `buttons.number`, which on the Pro X are the hidden, un-MIDI-bound default buttons (and the probe
   showed `Channel and Rack Configuration 1` has `canPerform() === false`). Candidate cleanup /
   re-purpose.
+- **User-mapping overrides beat the script (2026-12-19):** Cubase's MIDI Remote mapping editor saves
+  per-device overrides into `…\Steinberg\Cubase\MIDI Remote\User Settings\icon_qcon-pro-x_<hash>_globalmappings.json` (a `UserMapping`/`HostBindings` entry). A stray manual binding of
+  `Windows / User Interface Scaling: Decrease` to the XS encoder-8 value (SurfaceElementValue on the
+  8th PushEncoder) there replaced the script's Pan binding for channel 8, and re-deploying the script
+  does not remove it. Fix: with Cubase closed, delete that `*_globalmappings.json` (backup kept at
+  `…\Steinberg\Cubase\icon_qcon-pro-x_globalmappings.broken-20261219.bak`) and reopen Cubase. Check
+  that file first whenever a single control "stops working" after fiddling in the mapping editor.
 - **UI scaling control (2026-12-19):** the Cubase key commands are `Windows` /
   `User Interface Scaling: Increase` and `Decrease`. `MR_CommandBinding` cannot be triggered from
   script code, so the commands are bound to hidden surface custom value variables on the shared
