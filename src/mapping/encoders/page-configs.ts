@@ -547,6 +547,26 @@ export const focusedInsertEffect = (
         );
       };
 
+      // Restarts the bank-count discovery after a quiet period (used when the user pages manually
+      // while a discovery is running - that would corrupt the discovered count).
+      const deferDiscovery = (context: MR_ActiveDevice) => {
+        timerUtils.setTimeout(
+          context,
+          "pluginBankDiscoverDefer",
+          (timeoutContext) => {
+            if (
+              encoderPage.isActive.get(timeoutContext) &&
+              currentBankCount <= 0 &&
+              !discoveryRunning &&
+              lastMapping
+            ) {
+              discoverBankCount(timeoutContext, lastMapping);
+            }
+          },
+          3.0,
+        );
+      };
+
       const setBannerState = (context: MR_ActiveDevice) => {
         const pageSuffix =
           currentBankCount > 1
@@ -958,6 +978,15 @@ export const focusedInsertEffect = (
             : shift;
           if (!channelButtonsPageBanks) {
             return;
+          }
+          if (discoveryRunning) {
+            // A manual page step while the bank-count discovery walks the banks would corrupt the
+            // discovered maximum: cancel it and restart after a quiet period.
+            discoveryToken++;
+            discoveryRunning = false;
+            currentBankCount = 0;
+            console.log("[plugin-page] discovery interrupted by user - restart deferred");
+            deferDiscovery(context);
           }
           const previousBank = currentBank;
           const sigBefore = pageSignature(context);
