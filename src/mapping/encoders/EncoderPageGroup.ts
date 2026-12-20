@@ -2,8 +2,6 @@ import { EncoderMappingConfig } from "./EncoderMapper";
 import { EncoderMappingDependencies, EncoderPage, EncoderPageConfig } from "./EncoderPage";
 import { jogWheelState } from "../control";
 import {
-  addLedForceListener,
-  isLedForceOn,
   LedButton,
 } from "/decorators/surface-elements/LedButton";
 import { ContextVariable } from "/util";
@@ -31,14 +29,6 @@ export class EncoderPageGroup {
     config: EncoderMappingConfig,
   ) {
     this.activatorButtons = dependencies.mainDevices.map(config.activatorButtonSelector);
-    // Re-apply the activator LEDs when the LED dim-room mode toggles (selected view button is
-    // inverted there: active = off/dim, inactive = lit).
-    addLedForceListener((context) => {
-      this.setActivatorButtonLeds(
-        context,
-        EncoderPageGroup.getActiveInstance(context) === this ? 1 : 0,
-      );
-    });
     this.useChannelButtonsForPages =
       config.mapChannelButtonsToParameterPageNavigation ??
       dependencies.options.mapChannelButtonsToParameterPageNavigation;
@@ -302,10 +292,8 @@ export class EncoderPageGroup {
   }
 
   private setActivatorButtonLeds(context: MR_ActiveDevice, value: number) {
-    const forced = isLedForceOn();
     for (const button of this.activatorButtons) {
-      button.setForceExempt(forced && value === 1);
-      button.setLedValue(context, forced ? (value ? 0 : 1) : value);
+      button.setLedValue(context, value);
     }
   }
 

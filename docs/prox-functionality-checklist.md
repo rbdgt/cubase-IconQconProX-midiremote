@@ -54,7 +54,8 @@ Target hardware: **iCON QCon Pro X** (main) + optional **QCon Pro XS** extenders
 ### 2.4 Channel buttons
 - [ ] Record / Solo / Mute / Select: value bindings with LEDs (toggle).
 - [ ] Record-enable LED blinks while the track is record-enabled **and** recording is actually
-  happening (blink gate on `mStart && mRecord`; ~4.6 Hz uniform via `page.mOnIdle`, see
+  happening (blink gate on `mStart && mRecord`; tempo-synced — one full blink per project-tempo
+  beat via the `src/midi/ledBlink.ts` ticker, see
   `docs/led-blink-findings.md`). Solid while armed but not recording / stopped.
 - [ ] LED turns off when the channel becomes unassigned.
 - [ ] Solo Defeat LED reflects solo state `[API/HW]` — no host value, and the button LED is not MIDI-controllable (bug log B2).
@@ -80,7 +81,7 @@ Target hardware: **iCON QCon Pro X** (main) + optional **QCon Pro XS** extenders
 
 ## 4. Function buttons (F1–F16)
 
-- [x] 16 function buttons across **two layers** (F1–F8 notes 54–61, F9–F16 layer-2 notes 62–69), NO Shift variants (implemented 2026-12-19, build `A93B0F42…65305`): Layer 1 = editing Tools (F1 Select, F2 Range, F3 Split, F4 Glue, F5 Mute, F6 Draw, F7 Zoom, F8 Next Tool); Layer 2 = Mixer visibility toggles + unfold (F9 Views: Channel Strip, F10 Views: EQs, F11 Views: Inserts, F12 Views: Sends, F13 Views: Quick Controls, F14 Views: Routing, F15 Views: Cue Sends, F16 Expand: Channel Strip).
+- [x] 16 function buttons across **two layers** (F1–F8 notes 54–61, F9–F16 layer-2 notes 62–69), NO Shift variants (implemented 2026-12-19, build `A93B0F42…65305`): Layer 1 = F1 `Control Room / Switch: Folddown Select` (downmix preset cycle), F2 Redline Monitor (`mControlRoom.mMainChannel.mBypassInserts` value binding, toggle), F3 stateful toggle `Edit / Ruler Mode: Bars+Beats Linear` / `Time Linear`, F4 `MIDI Quantize / Auto Quantize On/Off`, F5 `Project / Folding: Toggle Tracks`, F6 `Project / Folding: Toggle Selected Track`, F7 `Automation / Show Automation`, F8 unassigned (LED dim-room / night mode removed 2026-12-20); Layer 2 = Mixer visibility toggles + unfold (F9 Views: Channel Strip, F10 Views: EQs, F11 Views: Inserts, F12 Views: Sends, F13 Views: Quick Controls, F14 Views: Routing, F15 Views: Cue Sends, F16 Expand: Channel Strip).
 - [x] Default command mapping as above (replaces unassigned state; command bindings have no LED state).
 - [ ] Both layers surface as individual buttons in the editor.
 
@@ -123,8 +124,8 @@ assignments leave it blank.
 - [ ] Rewind / Forward (Shift => Return to Zero / Go to End).
 - [ ] Stop / Play / Record (toggle states).
 - [ ] Record LED blinks while recording is active — only while recording is actually happening
-  (blink gate on `mStart && mRecord`; `LedButton.setBlinkWhenOn` + `page.mOnIdle` blink ticker,
-  ~4.6 Hz uniform; see `docs/led-blink-findings.md`).
+  (blink gate on `mStart && mRecord`; `LedButton.setBlinkWhenOn` + `src/midi/ledBlink.ts` ticker,
+  tempo-synced: one full blink per project-tempo beat; see `docs/led-blink-findings.md`).
 - [ ] Cycle toggle; Punch (Auto Punch In) `[API]` LED.
 - [ ] Markers: previous / insert / next.
 - [ ] Locators: left / right (Shift => set left / set right locator).

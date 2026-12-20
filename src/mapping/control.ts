@@ -1,5 +1,5 @@
 import { ControlSectionSurfaceElements } from "/device-configs";
-import { LedButton, setAllButtonLedsForcedOn } from "/decorators/surface-elements/LedButton";
+import { LedButton } from "/decorators/surface-elements/LedButton";
 import { makeTrackedCommandBinding } from "./commandAvailability";
 import { isJogWheelSuppressed } from "./jogWheelGate";
 import { MainDevice } from "/devices";
@@ -230,7 +230,7 @@ export function bindControlSection(
 
     // Layer 1: F1 = downmix preset cycle, F2 = Redline Monitor (Control Room insert bypass),
     // F3 = Ruler Mode Bars+Beats ↔ Time Linear, F4 = auto quantize toggle, F5/F6 = track folding,
-    // F7 = show automation, F8 = LED dim-room mode toggle.
+    // F7 = show automation (F8 is unassigned).
     bindFunctionButton(buttons.function[0], "Control Room", "Switch: Folddown Select");
     if (buttons.function[1]) {
       page
@@ -277,16 +277,6 @@ export function bindControlSection(
     bindFunctionButton(buttons.function[4], "Project", "Folding: Toggle Tracks");
     bindFunctionButton(buttons.function[5], "Project", "Folding: Toggle Selected Track");
     bindFunctionButton(buttons.function[6], "Automation", "Show Automation");
-    if (buttons.function[7]) {
-      let ledsForcedOn = false;
-      buttons.function[7].addPressCallback((context) => {
-        ledsForcedOn = !ledsForcedOn;
-        console.log(
-          "[led-test] control-panel LEDs " + (ledsForcedOn ? "forced ON (dim-room mode)" : "restored"),
-        );
-        setAllButtonLedsForcedOn(context, ledsForcedOn);
-      });
-    }
 
     // Layer 2: Mixer visibility toggles + unfold (Expand: Channel Strip).
     const layer2: string[] = [
@@ -317,9 +307,6 @@ export function bindControlSection(
   // Automation 
   page.makeValueBinding(buttons.automation.read.mSurfaceValue, host.mTrackSelection.mMixerChannel.mValue.mAutomationRead).setTypeToggle(); 
   page.makeValueBinding(buttons.automation.write.mSurfaceValue, host.mTrackSelection.mMixerChannel.mValue.mAutomationWrite).setTypeToggle(); 
-  // In the LED "all on" (night) mode, active Read/Write blink so they stand out from forced-lit buttons.
-  buttons.automation.read.setBlinkWhenOn(true, "forceOnly");
-  buttons.automation.write.setBlinkWhenOn(true, "forceOnly");
 
   // Tempo for tempo-synced LED blinking (default 120 BPM until the host reports the project tempo).
   host.mTransport.mTimeDisplay.mOnChangeTempoBPM = (_context, _mapping, tempoBPM) => {
@@ -372,16 +359,9 @@ export function bindControlSection(
   // The Record button LED blinks while recording is active — but only while the transport is
   // actually running (the LED is binary, so this is the closest a "recording" indication can get to
   // a dimmed LED — see docs/led-blink-findings.md).
-  // Record blinks while recording is actually happening (recording gate); in the LED "all on"
-  // toggle mode it also blinks while simply active so it stands out from the forced-lit buttons.
-  buttons.transport.record.setBlinkWhenOn(true, "gateOrForce");
-  // Transport state buttons are solid while active normally; in the LED "all on" (dim-room) toggle
-  // mode they blink while active so active vs. merely force-lit is clearly distinguishable.
-  buttons.transport.cycle.setBlinkWhenOn(true, "forceOnly");
-  buttons.transport.stop.setBlinkWhenOn(true, "forceOnly");
-  buttons.transport.play.setBlinkWhenOn(true, "forceOnly");
-  buttons.transport.rewind.setBlinkWhenOn(true, "forceOnly");
-  buttons.transport.forward.setBlinkWhenOn(true, "forceOnly");
+  // Record blinks while recording is actually happening (recording gate), tempo-synced: one full
+  // blink per project-tempo beat (see `/midi/ledBlink`).
+  buttons.transport.record.setBlinkWhenOn(true);
 
   // The blink gate: registered LEDs only blink while recording is actually happening, i.e. the
   // transport is running (mStart = "Indicates if transport has been started") AND record is

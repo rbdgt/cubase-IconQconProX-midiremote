@@ -1,4 +1,4 @@
-import { getBlinkButtons, isLedForceOn } from "/decorators/surface-elements/LedButton";
+import { getBlinkButtons } from "/decorators/surface-elements/LedButton";
 import { TimerUtils } from "/util";
 
 /**
@@ -25,8 +25,11 @@ export function setBlinkTempoBPM(tempoBPM: number) {
 /**
  * Blink ticker for `LedButton`s registered via `setBlinkWhenOn(true)`.
  *
- * Phase toggling happens on `page.mOnIdle` (~9.1 Hz on Cubase 16; measured — see
- * `docs/led-blink-findings.md`), giving a uniform 50 % duty blink at ~4.6 Hz.
+ * The blink phase is derived from the project tempo: one full 50 % on / 50 % off blink per beat,
+ * with the beat position advanced by elapsed wall-clock time * BPM / 60 (tempo from
+ * `host.mTransport.mTimeDisplay.mOnChangeTempoBPM`, default 120 BPM). Both clocks below
+ * (`page.mOnIdle` ~9.1 Hz and the `timerUtils` idle tick ~11 Hz) advance and apply the same phase,
+ * giving ~50 ms phase resolution. See `docs/led-blink-findings.md`.
  *
  * Robustness (learned on the XS, whose strip 8 record LED occasionally ignored a single LED
  * message when several LEDs blinked at once, although it was sent in lockstep):
@@ -55,6 +58,9 @@ export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: Tim
   };
 
   const applyPhaseToAll = (context: MR_ActiveDevice, source: string) => {
+    if (!blinkGateActive) {
+      return;
+    }
     const buttons = getBlinkButtons();
     const count = buttons.length;
     // Rotate the send order every call so no LED is always last (or first) in the burst, in case
@@ -62,17 +68,6 @@ export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: Tim
     const start = count > 0 ? rotateOffset++ % count : 0;
     for (let i = 0; i < count; i++) {
       const button = buttons[(start + i) % count];
-      const forceOn = isLedForceOn();
-      const mode = button.getBlinkMode();
-      const shouldBlink =
-        mode === "gate"
-          ? blinkGateActive
-          : mode === "forceOnly"
-            ? forceOn
-            : blinkGateActive || forceOn;
-      if (!shouldBlink) {
-        continue;
-      }
       try {
         button.applyBlinkPhase(context, phaseOn);
       } catch (error) {

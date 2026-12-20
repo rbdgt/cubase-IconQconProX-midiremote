@@ -19,6 +19,11 @@ Reference implementations:
     each phase write is sent twice back-to-back (`LedButton.applyBlinkPhase`), the send order is
     rotated per call, and the engine's `timerUtils` idle tick (~11 Hz, `driver.mOnIdle`) re-sends
     the current phase without toggling (~9.1 Hz toggling stays on `page.mOnIdle`).
+  - Current behaviour (2026-12-20): only the recording blink remains (gate on `mStart && mRecord`)
+    and it is **tempo-synced** — one full 50 % blink per project-tempo beat (BPM from
+    `host.mTransport.mTimeDisplay.mOnChangeTempoBPM`, default 120 until the host reports it). The
+    F8 "LED all on" night mode (which also made Read/Write and the transport-state buttons blink)
+    was removed.
 - `probe/led-dim` (`80b3438`..`8c7e97f`, local only) — note-on velocity ladder probe
   (`src/engine/mcu/led-dim-probe.ts`).
 - `probe/led-blink` (`a9260fc`..`da15c33`, local only) — blink prototypes (blink-when-off variant for

@@ -13,42 +13,6 @@ interface LedButtonOptions {
   isChannelButton?: boolean;
 }
 
-/** Blink gating modes for buttons registered with `setBlinkWhenOn`. */
-export type BlinkMode = "gate" | "forceOnly" | "gateOrForce";
-
-/** LED test mode: when true, every control-panel (non-channel-strip) button LED is forced ON. */
-let allLedsForcedOn = false;
-const allLedButtons: Array<{ refreshLed: (context: MR_ActiveDevice) => void }> = [];
-const ledForceListeners: Array<(context: MR_ActiveDevice, forced: boolean) => void> = [];
-
-export const isLedForceOn = () => allLedsForcedOn;
-
-/** Listeners notified when LED test mode toggles (encoder page groups re-apply view-button LEDs). */
-export function addLedForceListener(
-  callback: (context: MR_ActiveDevice, forced: boolean) => void,
-) {
-  ledForceListeners.push(callback);
-}
-
-/**
- * Toggles LED "dim room" mode: every control-panel button LED is forced ON, except the active
- * view/assignment button which is inverted (selected = off/dim, unselected = on). Channel-strip
- * buttons are excluded. Turning it off restores each button from its logical state.
- */
-export function setAllButtonLedsForcedOn(context: MR_ActiveDevice, forced: boolean) {
-  allLedsForcedOn = forced;
-  for (const listener of ledForceListeners) {
-    try {
-      listener(context, forced);
-    } catch (error) {
-      console.log("[led-test] listener failed: " + error);
-    }
-  }
-  for (const button of allLedButtons) {
-    button.refreshLed(context);
-  }
-}
-
 class LedButtonDecorator {
   /**
    * Binding the button's `mSurfaceValue` to a host function may alter it to not change when the
@@ -72,22 +36,7 @@ class LedButtonDecorator {
 
   onSurfaceValueChange = new CallbackCollection(this.button.mSurfaceValue, "mOnProcessValueChange");
 
-  private forceExempt = false;
-
-  /** Allows this button (the active view button) to show OFF while LED force mode is active. */
-  setForceExempt = (exempt: boolean) => {
-    this.forceExempt = exempt;
-  };
-
-  private isForcedOn() {
-    return allLedsForcedOn && !this.options.isChannelButton && !this.forceExempt;
-  }
-
   sendNoteOn = (context: MR_ActiveDevice, velocity: number | boolean) => {
-    this.sendNoteOnRaw(context, this.isForcedOn() ? 1 : velocity);
-  };
-
-  private sendNoteOnRaw = (context: MR_ActiveDevice, velocity: number | boolean) => {
     if (
       this.ports &&
       typeof this.channelNumber !== "undefined" &&
@@ -95,12 +44,6 @@ class LedButtonDecorator {
     ) {
       this.ports.output.sendNoteOn(context, this.note, velocity, this.channelNumber);
     }
-  };
-
-  /** Re-sends this button's LED from its current state (or forced ON in LED test mode). */
-  refreshLed = (context: MR_ActiveDevice) => {
-    const forced = allLedsForcedOn && !this.options.isChannelButton && !this.forceExempt;
-    this.sendNoteOnRaw(context, forced ? 1 : this.logicalOn.get(context) ? 1 : 0);
   };
 
   setLedValue = (context: MR_ActiveDevice, value: number) => {
@@ -137,9 +80,6 @@ class LedButtonDecorator {
     // button is pressed. Hence, `shadowValue` is used to make the button light up while it's
     // pressed.
     this.shadowValue.mMidiBinding.setInputPort(ports.input).bindToNote(channelNumber, note);
-    if (allLedButtons.indexOf(this) < 0) {
-      allLedButtons.push(this);
-    }
     this.shadowValue.mOnProcessValueChange = (context, newValue) => {
       if (newValue) {
         for (const callback of this.pressCallbacks) {
@@ -173,30 +113,21 @@ class LedButtonDecorator {
   };
 
   private blinkWhenOn = false;
-  private blinkMode: BlinkMode = "gate";
 
   /**
-   * Makes the button LED blink while it is logically on (when the LED would otherwise be solid).
-   * While the button is logically off, the LED just stays off. The blinking is driven by the ticker
-   * in `/midi/ledBlink` (see `docs/led-blink-findings.md`). Modes:
-   *  - `"gate"`: blinks only while the recording blink gate is active (record button);
-   *  - `"forceOnly"`: blinks only while the LED "all on" (dim-room) toggle mode is active
-   *    (transport state buttons, so active vs. merely force-lit is distinguishable);
-   *  - `"gateOrForce"`: either of the two.
+   * Makes the button LED blink while it is logically on (when the LED would otherwise be solid)
+   * and the recording blink gate is active. While the button is logically off, the LED just stays
+   * off. The blinking is driven by the tempo-synced ticker in `/midi/ledBlink` (one full blink per
+   * project-tempo beat; see `docs/led-blink-findings.md`).
    */
-  setBlinkWhenOn = (enabled: boolean, mode: BlinkMode = "gate") => {
+  setBlinkWhenOn = (enabled: boolean) => {
     this.blinkWhenOn = enabled;
-    this.blinkMode = enabled ? mode : "gate";
     const index = blinkButtons.indexOf(this);
     if (enabled && index < 0) {
       blinkButtons.push(this);
     } else if (!enabled && index >= 0) {
       blinkButtons.splice(index, 1);
     }
-  };
-
-  getBlinkMode = () => {
-    return this.blinkMode;
   };
 
   getNote = () => {
@@ -221,10 +152,9 @@ class LedButtonDecorator {
     const velocity = phaseOn ? 1 : 0;
     // Send twice back-to-back: the XS occasionally ignores a single LED message when several
     // LEDs blink at once (observed on its strip 8 record LED) — the duplicate makes a lost
-    // toggle much less likely. Use the raw send so the LED force mode does not override the
-    // blink phase (active transport buttons must blink in the "all on" toggle mode).
-    this.sendNoteOnRaw(context, velocity);
-    this.sendNoteOnRaw(context, velocity);
+    // toggle much less likely.
+    this.sendNoteOn(context, velocity);
+    this.sendNoteOn(context, velocity);
   };
 
   /**
@@ -233,10 +163,6 @@ class LedButtonDecorator {
    */
   applyBlinkSolid = (context: MR_ActiveDevice) => {
     if (!this.blinkWhenOn) {
-      return;
-    }
-    if (allLedsForcedOn && this.blinkMode !== "gate") {
-      // Keep blinking in the "all on" toggle mode.
       return;
     }
     this.sendNoteOn(context, this.logicalOn.get(context) ? 1 : 0);
