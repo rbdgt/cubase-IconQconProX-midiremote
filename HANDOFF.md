@@ -21,7 +21,7 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 
 ## Current state (2026-12-20 — read this first)
 
-**Active work is on local branch `feat/track-encoder-layout`** (branched off `feat/api13-quick-controls` `d4521e1`; not merged/pushed). Deployed build: `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` SHA256 `5891925B…96CA` (433 523 bytes, 2026-12-20: night mode removed, recording blink tempo-synced); `npm run tsc` 0, `npm run verify` 26/26.
+**Active work is on local branch `feat/track-encoder-layout`** (branched off `feat/api13-quick-controls` `d4521e1`; not merged/pushed). Deployed build: `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` SHA256 `58A3859F…85626` (433 424 bytes, 2026-12-20: night mode removed, recording blink tempo-synced; F3 cycles the ruler display format); `npm run tsc` 0, `npm run verify` 26/26.
 
 (Note: the older sections below describe `main` up to the UI-scaling build, before this branch — this section is authoritative.)
 
@@ -34,7 +34,7 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 - **SENDS button = general TAB:** `Show Next Tab` / Shift+SENDS `Show Previous Tab` via rotating 16-variable pulse pool; LED permanently lit (activation callback); host commands clamp at ends (no wrap — API limitation P7). Mouse value control mode removed (`bindMouseValueControl` deleted).
 - **XS encoder 8 TAB:** dropped everywhere (Track/EQ/STRIP/VST QC XS 8 empty) — Cubase 16 Channel Settings window tabs do not respond to any command candidate tested (P7).
 - **Empty-channel LED bug:** Mute/Solo/Record/Select LEDs cleared when a bank channel becomes unassigned and re-synced on assignment (`src/midi/index.ts` `trackTitle.mOnTitleChange`); hardware-confirmed good 2026-12-19.
-- **F-buttons (F1–F8 / layer-2 F9–F16):** 2026-12-19, NO Shift variants: Layer 1 = F1 `Control Room / Switch: Folddown Select` (cycles downmix presets), F2 value binding on `mControlRoom.mMainChannel.mBypassInserts` (Redline Monitor in the Control Room, toggle), F3 stateful toggle `Edit / Ruler Mode: Bars+Beats Linear` ↔ `Time Linear`, F4 `MIDI Quantize / Auto Quantize On/Off`, F5 `Project / Folding: Toggle Tracks`, F6 `Project / Folding: Toggle Selected Track`, F7 `Automation / Show Automation`; F8 unassigned (LED dim-room / night mode removed 2026-12-20). Layer 2 = Mixer visibility toggles `Views: Channel Strip`, `Views: EQs`, `Views: Inserts`, `Views: Sends`, `Views: Quick Controls`, `Views: Routing`, `Views: Cue Sends` + `Expand: Channel Strip`.
+- **F-buttons (F1–F8 / layer-2 F9–F16):** 2026-12-19, NO Shift variants: Layer 1 = F1 `Control Room / Switch: Folddown Select` (cycles downmix presets), F2 value binding on `mControlRoom.mMainChannel.mBypassInserts` (Redline Monitor in the Control Room, toggle), F3 `Edit / Ruler Display Format` (cycles the ruler notation: Bars+Beats → Seconds → Timecode → …; command pulsed via a hidden-variable pool), F4 `MIDI Quantize / Auto Quantize On/Off`, F5 `Project / Folding: Toggle Tracks`, F6 `Project / Folding: Toggle Selected Track`, F7 `Automation / Show Automation`; F8 unassigned (LED dim-room / night mode removed 2026-12-20). Layer 2 = Mixer visibility toggles `Views: Channel Strip`, `Views: EQs`, `Views: Inserts`, `Views: Sends`, `Views: Quick Controls`, `Views: Routing`, `Views: Cue Sends` + `Expand: Channel Strip`.
 - **Docs:** HANDOFF, `docs/prox-bug-log.md` (P7/P8, sign-off), `docs/prox-functionality-checklist.md` (§2.4/§5/§9/§15/§16) and `docs/api-1.3-opportunities.md` updated 2026-12-19.
 
 ## TL;DR status

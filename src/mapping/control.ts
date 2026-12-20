@@ -229,7 +229,7 @@ export function bindControlSection(
     };
 
     // Layer 1: F1 = downmix preset cycle, F2 = Redline Monitor (Control Room insert bypass),
-    // F3 = Ruler Mode Bars+Beats ↔ Time Linear, F4 = auto quantize toggle, F5/F6 = track folding,
+    // F3 = cycle the ruler display format (Bars+Beats → Seconds → Timecode → …), F4 = auto quantize toggle, F5/F6 = track folding,
     // F7 = show automation (F8 is unassigned).
     bindFunctionButton(buttons.function[0], "Control Room", "Switch: Folddown Select");
     if (buttons.function[1]) {
@@ -242,23 +242,27 @@ export function bindControlSection(
         .setTypeToggle();
     }
     if (buttons.function[2] && device.surface) {
-      const barsVariable = device.surface.makeCustomValueVariable("f3RulerBarsBeatsTrigger");
-      const timeVariable = device.surface.makeCustomValueVariable("f3RulerTimeTrigger");
-      page.makeCommandBinding(barsVariable, "Edit", "Ruler Mode: Bars+Beats Linear");
-      page.makeCommandBinding(timeVariable, "Edit", "Ruler Mode: Time Linear");
-      let showingTime = false;
+      // F3 = cycle the ruler display format (Bars+Beats → Seconds → Timecode → …). The host's
+      // `Edit / Ruler Display Format` command advances the format; command bindings cannot be
+      // triggered programmatically (see the UI scaling control), so each press pulses the next
+      // variable of a rotating pool (a fresh 0→1 edge every press, so quick repeated presses all
+      // fire).
+      const poolSize = 4;
+      const rulerFormatVariables: MR_SurfaceCustomValueVariable[] = [];
+      for (let i = 0; i < poolSize; i++) {
+        const variable = device.surface.makeCustomValueVariable("f3RulerFormatTrigger" + i);
+        page.makeCommandBinding(variable, "Edit", "Ruler Display Format");
+        rulerFormatVariables.push(variable);
+      }
       let rulerPulseCounter = 0;
       buttons.function[2].addPressCallback((context) => {
-        showingTime = !showingTime;
-        const variable = showingTime ? timeVariable : barsVariable;
+        const variable = rulerFormatVariables[rulerPulseCounter % poolSize];
         const pulseId = ++rulerPulseCounter;
         timerUtils.setTimeout(
           context,
           "f3Ruler_" + pulseId,
           (timeoutContext) => {
-            console.log(
-              "[f3] Ruler Mode: " + (showingTime ? "Time Linear" : "Bars+Beats Linear"),
-            );
+            console.log("[f3] Ruler Display Format #" + pulseId);
             variable.setProcessValue(timeoutContext, 1);
             timerUtils.setTimeout(
               timeoutContext,
