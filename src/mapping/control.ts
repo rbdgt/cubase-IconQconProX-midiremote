@@ -232,25 +232,16 @@ export function bindControlSection(
     // F3 = cycle the ruler display format (Bars+Beats → Seconds → Timecode → …), F4 = snap on/off, F5/F6 = track folding,
     // F7 = show automation (F8 is unassigned).
     bindFunctionButton(buttons.function[0], "Control Room", "Switch: Folddown Select");
-    // F1 LED = lit while the active downmix preset is the mono one. The Control Room host value
-    // `mSelectNextDownmixPresetValue` reports the current downmix preset as its display value
-    // (e.g. "Mono Downmix"); the LED starts off and follows the host from then on.
-    try {
-      const downmixPresetValue = host.mControlRoom.mSelectNextDownmixPresetValue;
-      downmixPresetValue.mOnDisplayValueChange = (context, _mapping, value, units) => {
-        const text = String(value || "");
-        const isMono = /mono/i.test(text);
-        buttons.function[0]?.setLedValue(context, isMono ? 1 : 0);
-        console.log(
-          "[f1] downmix preset display: " + text + " (" + String(units || "") + ") -> LED " +
-            (isMono ? "on" : "off"),
-        );
-      };
-      downmixPresetValue.mOnTitleChange = (_context, _mapping, objectTitle, valueTitle) => {
-        console.log("[f1] downmix preset title: " + objectTitle + " / " + valueTitle);
-      };
-    } catch (error) {
-      console.log("[f1] downmix preset LED setup failed: " + error);
+    // F1 LED = simple local toggle: lit after an odd number of F1 presses, off after an even
+    // number. No host feedback (the Control Room exposes no mono/downmix-preset value that fires
+    // callbacks) — the LED always starts off (engine LED reset on activation).
+    if (buttons.function[0]) {
+      let f1LedOn = false;
+      buttons.function[0].addPressCallback((context) => {
+        f1LedOn = !f1LedOn;
+        buttons.function[0]?.setLedValue(context, f1LedOn ? 1 : 0);
+        console.log("[f1] LED " + (f1LedOn ? "on" : "off"));
+      });
     }
     if (buttons.function[1]) {
       page
