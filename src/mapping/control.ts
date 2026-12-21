@@ -232,17 +232,6 @@ export function bindControlSection(
     // F3 = cycle the ruler display format (Bars+Beats → Seconds → Timecode → …), F4 = snap on/off, F5/F6 = track folding,
     // F7 = show automation (F8 is unassigned).
     bindFunctionButton(buttons.function[0], "Control Room", "Switch: Folddown Select");
-    // F1 LED = simple local toggle: lit after an odd number of F1 presses, off after an even
-    // number. No host feedback (the Control Room exposes no mono/downmix-preset value that fires
-    // callbacks) — the LED always starts off (engine LED reset on activation).
-    if (buttons.function[0]) {
-      let f1LedOn = false;
-      buttons.function[0].addPressCallback((context) => {
-        f1LedOn = !f1LedOn;
-        buttons.function[0]?.setLedValue(context, f1LedOn ? 1 : 0);
-        console.log("[f1] LED " + (f1LedOn ? "on" : "off"));
-      });
-    }
     if (buttons.function[1]) {
       page
         .makeValueBinding(
