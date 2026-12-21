@@ -229,7 +229,7 @@ export function bindControlSection(
     };
 
     // Layer 1: F1 = downmix preset cycle, F2 = Redline Monitor (Control Room insert bypass),
-    // F3 = cycle the ruler display format (Bars+Beats → Seconds → Timecode → …), F4 = quantize on/off (Auto Quantize), F5/F6 = track folding,
+    // F3 = cycle the ruler display format (Bars+Beats → Seconds → Timecode → …), F4 = snap on/off, F5/F6 = track folding,
     // F7 = show automation (F8 is unassigned).
     bindFunctionButton(buttons.function[0], "Control Room", "Switch: Folddown Select");
     if (buttons.function[1]) {
@@ -277,7 +277,7 @@ export function bindControlSection(
         );
       });
     }
-    bindFunctionButton(buttons.function[3], "Quantize Category", "Auto Quantize On/Off");
+    bindFunctionButton(buttons.function[3], "Edit", "Snap On/Off");
     bindFunctionButton(buttons.function[4], "Project", "Folding: Toggle Tracks");
     bindFunctionButton(buttons.function[5], "Project", "Folding: Toggle Selected Track");
     bindFunctionButton(buttons.function[6], "Automation", "Show Automation");
