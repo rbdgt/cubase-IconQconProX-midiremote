@@ -349,11 +349,6 @@ export function bindControlSection(
   makeTrackedCommandBinding(page, buttons.transport.punch.mSurfaceValue, "Transport", "Auto Punch In");
   makeTrackedCommandBinding(page, buttons.transport.markers.previous.mSurfaceValue, "Transport", "Locate Previous Marker").setSubPage(regularSubPage);
   makeTrackedCommandBinding(page, buttons.transport.markers.previous.mSurfaceValue, "Marker", "Insert Marker").setSubPage(shiftSubPage);
-  // The hardware's layer-2 "Add" function of the Prev button (note 89) still inserts a marker too.
-  makeTrackedCommandBinding(page, buttons.transport.markers.add.mSurfaceValue, "Marker", "Insert Marker");
-  buttons.transport.markers.add.addPressCallback(() => {
-    console.log("[markers] Insert Marker pressed (layer 2)");
-  });
   buttons.transport.markers.previous.addPressCallback((context) => {
     if (globalState.isShiftModeActive.get(context)) {
       console.log("[markers] Insert Marker pressed (Shift + Prev)");
