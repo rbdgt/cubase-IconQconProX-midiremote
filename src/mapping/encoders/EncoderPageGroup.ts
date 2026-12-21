@@ -196,10 +196,24 @@ export class EncoderPageGroup {
 
   /**
    * True when the jog wheel's host Jog/Nudge/Zoom commands must be suppressed for this group:
-   * multi-page views (page scrolling) and single-page views that use the wheel themselves
-   * (Plug-In page).
+   * while the SCRUB button has page scrolling enabled on a multi-page view, or while the active
+   * page is actively using the wheel itself (Plug-In page parameter-bank paging). With SCRUB off
+   * the wheel keeps its default Jog/Nudge/Zoom behaviour on every view.
    */
   public shouldSuppressJogCommands(context: MR_ActiveDevice): boolean {
+    if (this.pageScrollEnabled) {
+      return true;
+    }
+    const activePage = this.getActiveEncoderPage(context);
+    return Boolean(activePage && activePage.isUsingJogWheel(context));
+  }
+
+  /**
+   * True when this encoder view owns the SCRUB button: multi-page views toggle the wheel page
+   * scrolling and wheel-paging pages toggle their own paging, so the global Scrub/Jog mode toggle
+   * must not fire in those views.
+   */
+  public ownsScrubButton(context: MR_ActiveDevice): boolean {
     if (this.numberOfPages > 1) {
       return true;
     }
@@ -216,8 +230,8 @@ export class EncoderPageGroup {
       return;
     }
     if (!this.pageScrollEnabled) {
-      // SCRUB button off: wheel is inert (host Jog/Nudge/Zoom commands are suppressed separately
-      // in the JogWheel decorator, so nothing scrubs or jogs either).
+      // SCRUB button off: no page scrolling. The wheel keeps its default host behaviour
+      // (Jog/Nudge/Zoom commands are only suppressed while scrolling is enabled).
       return;
     }
     const direction = integerDifference < 0 ? -1 : 1;
@@ -352,6 +366,8 @@ export class EncoderPageGroup {
     }
 
     this.setActivatorButtonLeds(context, 0);
+    // Leaving the view disables its page scrolling; re-entering starts in the default wheel mode.
+    this.pageScrollEnabled = false;
     if (this.numberOfPages > 1) {
       // Restore the SCRUB button LED to the actual Scrub/Jog wheel mode.
       for (const device of this.dependencies.mainDevices) {

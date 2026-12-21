@@ -1,6 +1,6 @@
 import { EncoderMappingDependencies, EncoderPageConfig } from "./EncoderPage";
 import { EncoderPageGroup } from "./EncoderPageGroup";
-import { setJogWheelSuppressor } from "../jogWheelGate";
+import { setJogWheelSuppressor, setScrubButtonOwner } from "../jogWheelGate";
 import { LedButton } from "/decorators/surface-elements/LedButton";
 import { Device, MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
@@ -72,11 +72,19 @@ export class EncoderMapper {
         }
       });
     }
-    // Suppress the wheel's host Jog/Nudge/Zoom commands while an encoder view uses the wheel for
-    // its own paging (multi-page views, Plug-In page) — that way no scrubbing/jogging happens.
+    // Suppress the wheel's host Jog/Nudge/Zoom commands only while an encoder view is actually
+    // using the wheel for its own paging (SCRUB-enabled page scrolling on multi-page views, or
+    // the Plug-In page's Scrub bank paging) — otherwise the wheel keeps its default
+    // behaviour.
     setJogWheelSuppressor((context) => {
       const activeGroup = EncoderPageGroup.getActiveInstance(context);
       return activeGroup ? activeGroup.shouldSuppressJogCommands(context) : false;
+    });
+    // The SCRUB button belongs to encoder views that use the wheel for paging; the global
+    // Scrub/Jog mode toggle must not fire there.
+    setScrubButtonOwner((context) => {
+      const activeGroup = EncoderPageGroup.getActiveInstance(context);
+      return activeGroup ? activeGroup.ownsScrubButton(context) : false;
     });
   }
 

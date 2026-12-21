@@ -102,6 +102,13 @@ export interface EncoderPageConfig {
   usesJogWheel?: boolean;
 
   /**
+   * Optional state predicate for pages using the jog wheel: while it returns true, the wheel is
+   * actively paging and the host Jog/Nudge/Zoom commands are suppressed (Plug-In page: true while
+   * its Scrub paging mode is enabled).
+   */
+  jogWheelActive?: (context: MR_ActiveDevice) => boolean;
+
+  /**
    * Optional jog-wheel page scroll handler. Called before the page group switches to an adjacent
    * encoder page; return true when the page consumed the step itself (e.g. moved to its next
    * parameter-bank page).
@@ -366,6 +373,18 @@ export class EncoderPage {
   /** True when this page uses the jog wheel for its own paging. */
   public usesJogWheel(): boolean {
     return Boolean(this.config.usesJogWheel);
+  }
+
+  /** True while this page is actively paging with the jog wheel (host Jog/Nudge/Zoom suppressed). */
+  public isUsingJogWheel(context: MR_ActiveDevice): boolean {
+    if (!this.config.jogWheelActive) {
+      return false;
+    }
+    try {
+      return Boolean(this.config.jogWheelActive(context));
+    } catch (error) {
+      return false;
+    }
   }
 
   /** Lets the page consume a jog-wheel page scroll step (e.g. its parameter-bank pages). */

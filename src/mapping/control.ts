@@ -1,7 +1,7 @@
 import { ControlSectionSurfaceElements } from "/device-configs";
 import { LedButton } from "/decorators/surface-elements/LedButton";
 import { makeTrackedCommandBinding } from "./commandAvailability";
-import { isJogWheelSuppressed } from "./jogWheelGate";
+import { isScrubButtonOwnedByView } from "./jogWheelGate";
 import { MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
 import { setBlinkTempoBPM, setLedBlinkGate } from "/midi/ledBlink";
@@ -407,9 +407,9 @@ export function bindControlSection(
   };
 
   // Toggle between Scrub and Jog modes on press. Encoder views that use the wheel for their own
-  // paging (Plug-In page, multi-page views) suppress this and handle the SCRUB button themselves.
+  // paging (Plug-In page, multi-page views) own the SCRUB button and handle it themselves.
   scrubButton.addPressCallback((context) => {
-    if (isJogWheelSuppressed(context)) {
+    if (isScrubButtonOwnedByView(context)) {
       return;
     }
     const target = jogWheelState.mode === "scrub" ? jogSubPage : scrubSubPage;

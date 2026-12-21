@@ -116,7 +116,7 @@ assignments leave it blank.
 ### Track-focused views (2026-12-19, branch `feat/track-encoder-layout`)
 - **Track** (single page): Quick Controls 1–8 on X; Monitor / Input Gain / Phase / Low Cut / High Cut on XS 1–5 (X/S 8 empty). Banner right labels per unit: `Quick Controls` (X), `Channel` (XS).
 - **Equalizer 1/2, Sends 1/2, Cues, VST Quick Controls, Gate/Compressor/Tools/Saturator/Limiter:** 8 params on X, global controls (band/send/bypass On toggles, On/Bypass/Edit, etc.) on XS; Channel ◀ ▶ page parameter banks on VST QC/strip effects; Shift+view button (activator) = previous page; VST QC is skipped on non-instrument tracks (cached DirectAccess probe → Gate, follows track changes).
-- **Jog wheel page scrolling:** on multi-page views SCRUB toggles wheel page scrolling (`Show Next/Previous page` gated; LED mirrors gate); host Jog/Nudge/Zoom commands are suppressed while a multi-page view or the Plug-In page is active (`jogWheelGate`); no scrubbing while rolling through pages. Gate strip bank page is not yet included (P8, left as-is).
+- **Jog wheel (2026-12-20):** the wheel keeps its default host behaviour (Jog / Nudge / Zoom per the Jog Wheel sub page and zoom mode) on every view; only while SCRUB is activated for wheel paging (multi-page views: page scrolling; Plug-In page: parameter-bank paging) are the host Jog/Nudge/Zoom commands suppressed (`jogWheelGate`) and the wheel rolls through the pages instead. The SCRUB LED mirrors the active paging mode; the mode resets when leaving the view. Gate strip bank page is not yet included (P8, left as-is).
 - **XS encoder 8 TAB:** removed (Cubase 16 Channel Settings window tabs are not command-accessible — bug log P7; all command candidates tested).
 
 ## 6. Transport & locators

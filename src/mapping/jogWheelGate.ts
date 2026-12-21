@@ -1,25 +1,46 @@
 /**
- * Central gate for the Jog Wheel's host commands (Jog / Nudge / Zoom). Encoder views that use the
- * wheel for their own purposes (the Plug-In page's parameter-bank paging and multi-page encoder
- * views' page scrolling) install a suppressor so the wheel never sends Jog/Nudge/Zoom commands
- * while they are active. The raw `mJogLeftValue` / `mJogRightValue` outputs stay available for
- * those views' own action bindings / callbacks.
+ * Central gates for the Jog Wheel.
+ *
+ * `isJogWheelSuppressed` gates the wheel's host commands (Jog / Nudge / Zoom): they are only
+ * suppressed while the active encoder view is actually using the wheel for its own paging
+ * (SCRUB-activated page scrolling on multi-page views, or the Plug-In page's Scrub bank paging).
+ * Otherwise the wheel keeps its default Jog/Nudge/Zoom behaviour.
+ *
+ * `isScrubButtonOwnedByView` tells whether a SCRUB button press belongs to the active encoder view
+ * (it toggles the view's wheel paging) instead of the global Scrub/Jog mode toggle.
+ *
+ * The raw `mJogLeftValue` / `mJogRightValue` outputs stay available for the views' own action
+ * bindings / callbacks.
  */
-type JogWheelSuppressor = (context: MR_ActiveDevice) => boolean;
+type JogWheelPredicate = (context: MR_ActiveDevice) => boolean;
 
-let suppressor: JogWheelSuppressor | undefined;
+let suppressor: JogWheelPredicate | undefined;
+let scrubButtonOwner: JogWheelPredicate | undefined;
 
-export const setJogWheelSuppressor = (fn: JogWheelSuppressor | undefined) => {
+export const setJogWheelSuppressor = (fn: JogWheelPredicate | undefined) => {
   suppressor = fn;
 };
 
-export const isJogWheelSuppressed = (context: MR_ActiveDevice): boolean => {
-  if (!suppressor) {
+export const setScrubButtonOwner = (fn: JogWheelPredicate | undefined) => {
+  scrubButtonOwner = fn;
+};
+
+const evaluatePredicate = (
+  predicate: JogWheelPredicate | undefined,
+  context: MR_ActiveDevice,
+): boolean => {
+  if (!predicate) {
     return false;
   }
   try {
-    return Boolean(suppressor(context));
+    return Boolean(predicate(context));
   } catch (error) {
     return false;
   }
 };
+
+export const isJogWheelSuppressed = (context: MR_ActiveDevice): boolean =>
+  evaluatePredicate(suppressor, context);
+
+export const isScrubButtonOwnedByView = (context: MR_ActiveDevice): boolean =>
+  evaluatePredicate(scrubButtonOwner, context);

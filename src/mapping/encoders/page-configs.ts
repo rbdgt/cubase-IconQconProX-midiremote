@@ -531,6 +531,11 @@ export const focusedInsertEffect = (
     },
   ];
 
+  // Scrub-paging state for the Plug-In page: toggled by the SCRUB button while the page is
+  // active; enables the wheel's parameter-bank paging and suppresses the host Jog/Nudge/Zoom
+  // commands (see `jogWheelActive`).
+  let scrubModeEnabled = false;
+
   return {
     name: "Plugin",
     assignments: (_channel, channelIndex) => {
@@ -558,6 +563,7 @@ export const focusedInsertEffect = (
     },
     areAssignmentsChannelRelated: false,
     usesJogWheel: true,
+    jogWheelActive: () => scrubModeEnabled,
 
     enhanceMapping(encoderPage, pageGroup, mappingDependencies) {
       const { page, mainDevices, globalState, timerUtils } = mappingDependencies;
@@ -569,8 +575,6 @@ export const focusedInsertEffect = (
       let currentSlotTitle = "";
       let lastMapping: MR_ActiveMapping | undefined;
       let pageActivatedAt = 0;
-      // True while the Scrub mode is enabled (Scrub button LED on); gates the wheel paging.
-      let scrubModeEnabled = false;
 
       // --- Cubase UI scaling on the XS encoder 8 (track 8) --------------------------------------
       // Turning the 8th encoder of the first extender unit triggers Cubase's "User Interface
@@ -976,6 +980,7 @@ export const focusedInsertEffect = (
         if (lastMapping) {
           setWheelPaging(lastMapping, false);
         }
+        scrubModeEnabled = false;
         // Restore the SCRUB button LED to the actual Scrub/Jog wheel mode.
         for (const device of mainDevices) {
           device.controlSectionElements.buttons.scrub?.setLedValue(
