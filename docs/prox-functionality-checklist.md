@@ -94,8 +94,11 @@ assignments leave it blank.
 - [ ] **Track**: Monitor, Pre-Gain, Phase, Low-Cut (freq/enable), High-Cut (freq/enable), Selected
   Track Quick Controls.
 - [ ] **Send**: Send levels/enable (8), Send Pre/Post, Cue 1–4 send level/enable (if host supports).
-- [ ] **Pan**: pan per channel; push resets pan (`resetPanOnEncoderPush`) instead of toggling
-  monitor, when configured.
+- [ ] **Pan**: page 1 = pan per channel; push resets pan (`resetPanOnEncoderPush`) instead of
+  toggling monitor, when configured. Page 2 = Monitor / MIDI Thru (`mMonitorEnable`). Page 3 =
+  Volume view — encoders control the channel volume, the primary scribble row shows the
+  live volume value (`ChannelTextManager.setMainRowShowsFaderValue`), peaks keep showing on the
+  second screen.
 - [ ] **Plug-In** (remote insert-slot stepping on the Plug-In button, `feat/plugin-slot-switch`):
   Plug-In = next occupied insert slot of the selected track, Shift+Plug-In = previous; empty slots
   skipped (`followPluginWindowInFocus().excludeEmptySlots()`); wrap-around at both ends (forward via

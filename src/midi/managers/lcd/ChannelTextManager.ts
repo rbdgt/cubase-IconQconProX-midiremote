@@ -71,6 +71,7 @@ export class ChannelTextManager {
   private localValueDisplayMode = new ContextVariable(LocalValueDisplayMode.Disabled);
   private meterPeakLevel = new ContextVariable("");
   private faderParameterValue = new ContextVariable("");
+  private mainRowShowsFaderValue = new ContextVariable(false);
   private faderParameterName = new ContextVariable("");
   private parameterValueDisplaySuppressed = new ContextVariable(false);
   private displayHidden = new ContextVariable(false);
@@ -128,6 +129,15 @@ export class ChannelTextManager {
     }
   }
 
+  /**
+   * When enabled, the primary name/value row shows the fader (volume) display value instead of
+   * the encoder parameter name. Used by the PAN group's volume view to show live volume values.
+   */
+  public setMainRowShowsFaderValue(context: MR_ActiveDevice, enabled: boolean) {
+    this.mainRowShowsFaderValue.set(context, enabled);
+    this.updateNameValueDisplay(context);
+  }
+
   private updateNameValueDisplay(context: MR_ActiveDevice) {
     var row = +this.globalState.areDisplayRowsFlipped.get(context);
     var localMode = this.localValueDisplayMode.get(context);
@@ -136,7 +146,13 @@ export class ChannelTextManager {
       ? this.pushParameterValue.get(context) 
       : (localMode === LocalValueDisplayMode.EncoderValue || this.globalState.isValueDisplayModeActive.get(context))
         ? this.parameterValue.get(context) 
-        : this.parameterName.get(context);
+        : this.mainRowShowsFaderValue.get(context)
+          ? this.centerString(
+              this.abbreviateString(
+                this.faderParameterValue.get(context) || this.parameterName.get(context),
+              ),
+            )
+          : this.parameterName.get(context);
 
     this.sendText(context, row, text);
   }
@@ -301,6 +317,9 @@ export class ChannelTextManager {
     this.faderParameterValue.set(context, this.stripNonAsciiCharacters(value));
     if (this.isFaderParameterDisplayed.get(context)) {
       this.updateSupplementaryInfo(context);
+    }
+    if (this.mainRowShowsFaderValue.get(context)) {
+      this.updateNameValueDisplay(context);
     }
   }
 

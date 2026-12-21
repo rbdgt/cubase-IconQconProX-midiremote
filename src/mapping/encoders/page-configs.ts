@@ -89,6 +89,54 @@ export const monitor: EncoderPageConfig = {
   areAssignmentsChannelRelated: true,
 };
 
+/**
+ * Volume view (third page of the PAN group): the encoders control the channel volume and the
+ * primary scribble row shows each track's live volume value (the same fader volume display
+ * value the second screen uses; peak values keep showing on the second screen).
+ */
+export const volume: EncoderPageConfig = {
+  name: "Volume",
+  assignments: (mixerBankChannel) => ({
+    displayMode: EncoderDisplayMode.SingleDot,
+    encoderParameter: mixerBankChannel.mValue.mVolume,
+  }),
+  areAssignmentsChannelRelated: true,
+  enhanceMapping(encoderPage, _pageGroup, mappingDependencies) {
+    const { channelTextManagers, channelElements } = mappingDependencies;
+
+    const showVolumeValues = (context: MR_ActiveDevice) => {
+      for (let i = 0; i < channelTextManagers.length; i++) {
+        const textManager = channelTextManagers[i];
+        if (!textManager) {
+          continue;
+        }
+        textManager.setMainRowShowsFaderValue(context, true);
+        const fader = channelElements[i]?.fader;
+        if (fader) {
+          const value = fader.mSurfaceValue.getDisplayValue(context);
+          if (value && value.trim() !== "") {
+            textManager.onFaderParameterValueChange(context, value);
+          }
+        }
+      }
+    };
+
+    const originalOnActivated = encoderPage.onActivated.bind(encoderPage);
+    encoderPage.onActivated = (context: MR_ActiveDevice) => {
+      originalOnActivated(context);
+      showVolumeValues(context);
+    };
+
+    const originalOnDeactivated = encoderPage.onDeactivated.bind(encoderPage);
+    encoderPage.onDeactivated = (context: MR_ActiveDevice) => {
+      originalOnDeactivated(context);
+      for (let i = 0; i < channelTextManagers.length; i++) {
+        channelTextManagers[i]?.setMainRowShowsFaderValue(context, false);
+      }
+    };
+  },
+};
+
 export const inputGain: EncoderPageConfig = {
   name: "Input Gain",
   assignments: (mixerBankChannel) => ({
