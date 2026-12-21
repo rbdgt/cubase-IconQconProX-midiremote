@@ -21,7 +21,7 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 
 ## Current state (2026-12-20 — read this first)
 
-**Active work is on local branch `feat/track-encoder-layout`** (branched off `feat/api13-quick-controls` `d4521e1`; not merged/pushed). Deployed build: `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` SHA256 `7505F11B…B88A9` (435 379 bytes, 2026-12-20: night mode removed, recording blink tempo-synced; F3 cycles the ruler display format; F4 = Edit / Snap On/Off; Insert Marker category fixed; jog wheel default behaviour restored, SCRUB activates page scrolling); `npm run tsc` 0, `npm run verify` 26/26.
+**Active work is on local branch `feat/track-encoder-layout`** (branched off `feat/api13-quick-controls` `d4521e1`; not merged/pushed). Deployed build: `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` SHA256 `9DFAC5E9…4721` (435 507 bytes, 2026-12-20: night mode removed, recording blink tempo-synced; F3 cycles the ruler display format; F4 = Edit / Snap On/Off; Insert Marker category fixed (+ `[markers]` press log); jog wheel default behaviour restored, SCRUB activates page scrolling); `npm run tsc` 0, `npm run verify` 26/26.
 
 (Note: the older sections below describe `main` up to the UI-scaling build, before this branch — this section is authoritative.)
 

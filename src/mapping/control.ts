@@ -348,7 +348,10 @@ export function bindControlSection(
   page.makeValueBinding(buttons.transport.cycle.mSurfaceValue, mTrans.mValue.mCycleActive).setTypeToggle(); 
   makeTrackedCommandBinding(page, buttons.transport.punch.mSurfaceValue, "Transport", "Auto Punch In");
   makeTrackedCommandBinding(page, buttons.transport.markers.previous.mSurfaceValue, "Transport", "Locate Previous Marker"); 
-  makeTrackedCommandBinding(page, buttons.transport.markers.add.mSurfaceValue, "Marker", "Insert Marker"); 
+  makeTrackedCommandBinding(page, buttons.transport.markers.add.mSurfaceValue, "Marker", "Insert Marker");
+  buttons.transport.markers.add.addPressCallback(() => {
+    console.log("[markers] Insert Marker pressed");
+  }); 
   makeTrackedCommandBinding(page, buttons.transport.markers.next.mSurfaceValue, "Transport", "Locate Next Marker");
 
   // Rewind / Forward 
