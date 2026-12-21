@@ -137,6 +137,7 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 - `probe/api13` — temporary API 1.3 probe (local only, not pushed, not merged): commits `d1231d8`,
   `206ae2f`; adds `src/engine/mcu/probe.ts` + a temporary `enhanceMapping` hook in the Pro X
   definition. Keep for reference if more runtime probing is needed.
+- `probe/lcd-invert` (`2d6ca14`, local only, not merged) — LCD inverted-text probe: F8 cycled 10 candidate display writes on the main unit's channel 1 (`[lcd-probe]` logs, `src/midi/managers/lcd/lcdInvertProbe.ts`); none inverted the text — the displays are plain-ASCII only (bug log P10). Kept for reference.
 - `probe/led-dim` (`80b3438`..`8c7e97f`) and `probe/led-blink` (`a9260fc`..`da15c33`) — local-only
   LED velocity/blink probe prototypes (not merged). Findings + blink recipe:
   `docs/led-blink-findings.md`.
