@@ -19,9 +19,9 @@ is not possible; the script decodes the raw CC via an absolute binding and trigg
 pulse per CC unit (one scale step per CC event; static `Scale` label only, lower strip row = normal
 meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 
-## Current state (2026-12-20 — read this first)
+## Current state (2026-12-21 end of day — read this first)
 
-**Active work is on local branch `feat/track-encoder-layout`** (branched off `feat/api13-quick-controls` `d4521e1`; not merged/pushed). Deployed build: `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` SHA256 `D9FB16E3…32D7` (439 149 bytes, 2026-12-20: night mode removed, recording blink tempo-synced; F3 cycles the ruler display format; F4 = Edit / Snap On/Off; Shift + Prev = Insert Marker, Shift + Next = Insert Cycle Marker; layer-2 Add note unbound; jog wheel default behaviour restored, SCRUB activates page scrolling; PAN page 3 = Volume view; F1 LED not script-addressable, toggle removed — bug log P9); `npm run tsc` 0, `npm run verify` 26/26.
+**Active work is on local branch `feat/track-encoder-layout`** (branched off `feat/api13-quick-controls` `d4521e1`; not merged; **pushed to origin 2026-12-21**). Deployed build: `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` SHA256 `D9FB16E3…32D7` (439 149 bytes, 2026-12-20: night mode removed, recording blink tempo-synced; F3 cycles the ruler display format; F4 = Edit / Snap On/Off; Shift + Prev = Insert Marker, Shift + Next = Insert Cycle Marker; layer-2 Add note unbound; jog wheel default behaviour restored, SCRUB activates page scrolling; PAN page 3 = Volume view; F1 LED not script-addressable, toggle removed — bug log P9); `npm run tsc` 0, `npm run verify` 26/26.
 
 (Note: the older sections below describe `main` up to the UI-scaling build, before this branch — this section is authoritative.)
 
@@ -36,7 +36,7 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 - **Empty-channel LED bug:** Mute/Solo/Record/Select LEDs cleared when a bank channel becomes unassigned and re-synced on assignment (`src/midi/index.ts` `trackTitle.mOnTitleChange`); hardware-confirmed good 2026-12-19.
 - **F-buttons (F1–F8 / layer-2 F9–F16):** 2026-12-19, NO Shift variants: Layer 1 = F1 `Control Room / Switch: Folddown Select` (cycles downmix presets; F-button LEDs are not script-addressable — bug log P9, assumed for all F1—F16; the `mSelectNextDownmixPresetValue` display/title callbacks never fire either), F2 value binding on `mControlRoom.mMainChannel.mBypassInserts` (Redline Monitor in the Control Room, toggle), F3 `Edit / Ruler Display Format` (cycles the ruler notation: Bars+Beats → Seconds → Timecode → …; command pulsed via a hidden-variable pool), F4 `Edit / Snap On/Off (snap on/off toggle)`, F5 `Project / Folding: Toggle Tracks`, F6 `Project / Folding: Toggle Selected Track`, F7 `Automation / Show Automation`; F8 unassigned (LED dim-room / night mode removed 2026-12-20). Layer 2 = Mixer visibility toggles `Views: Channel Strip`, `Views: EQs`, `Views: Inserts`, `Views: Sends`, `Views: Quick Controls`, `Views: Routing`, `Views: Cue Sends` + `Expand: Channel Strip`.
 - **Marker buttons (2026-12-21):** Prev / Next = `Transport / Locate Previous Marker` / `Locate Next Marker`; **Shift + Prev = `Marker / Insert Marker`** (position marker at the cursor), **Shift + Next = `Marker / Insert Cycle Marker`** (cycle marker on the active track); regular and shift bindings are sub-page-scoped like Undo/History; the hardware layer-2 "Add" note (89) is unbound (removed 2026-12-21 on request). (`Transport / Insert Marker` does not exist in Cubase 16 - the category fix landed in `938ee8f`.)
-- **Docs:** HANDOFF, `docs/prox-bug-log.md` (P7/P8, sign-off), `docs/prox-functionality-checklist.md` (§2.4/§5/§9/§15/§16) and `docs/api-1.3-opportunities.md` updated 2026-12-19.
+- **Docs:** HANDOFF, `docs/prox-bug-log.md` (P7/P8, sign-off), `docs/prox-functionality-checklist.md` (§2.4/§5/§9/§15/§16) and `docs/api-1.3-opportunities.md` updated 2026-12-19; bug log P9/P10, checklist and the marker/PAN/jog/F3/F4 notes updated 2026-12-21.
 
 ## TL;DR status
 
@@ -267,7 +267,7 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 
 ## NEXT STEP (immediate)
 
-**2026-12-19 session 2 (end of day):** the track-focused layout round and follow-ups are committed on local branch `feat/track-encoder-layout` (see "Current state" for the full list). Next immediate steps: (1) user hardware check of the latest build `E812D832…0B55B` (SENDS LED permanently lit; empty-channel LED fix already confirmed), (2) receive the user's F1–F16 command list and implement a configurable `functionButtons` table, (3) decide on merging `feat/api13-quick-controls` + `feat/track-encoder-layout` into `main` and pushing, (4) optional: investigate/fix Gate strip-bank wheel paging (P8) or remove the dead strip-bank helper code, (5) commit or gitignore `actual_surface.jpg`.
+**2026-12-21 (end of day) — handoff.** Work is on branch `feat/track-encoder-layout` (pushed to origin 2026-12-21, not merged). Rounds since 2026-12-19: night-mode removal + tempo-synced recording blink only; F3 = `Edit / Ruler Display Format` (cycles the ruler notation, command pulsed via a hidden-variable pool); F4 = `Edit / Snap On/Off`; Shift + Prev = `Marker / Insert Marker` (position marker at the cursor) and Shift + Next = `Marker / Insert Cycle Marker` (cycle marker on the active track); layer-2 "Add" note (89) unbound; the old `Transport / Insert Marker` category does not exist in Cubase 16 (`Marker / Insert Marker` is the real one - fix in `938ee8f`); jog wheel default Jog/Nudge/Zoom restored (SCRUB activates wheel page scrolling on multi-page views / bank paging on the Plug-In page only - `jogWheelGate.ts`); PAN page 3 = Volume view (`pageConfigs.volume` - encoders = channel volume, the main scribble row shows live volume values); F-button LEDs are NOT script-addressable (F1 probe, bug log P9, assumed for all F1-F16); LCD inverted-text probe found nothing (bug log P10, local branch `probe/lcd-invert`, not merged). Deployed build `D9FB16E3…32D7` (439 149 bytes). Next immediate steps: (1) user hardware validation of the 2026-12-21 batch (Shift+Prev / Shift+Next markers, PAN page 3 Volume view, F3/F4, jog wheel + SCRUB page scrolling), (2) decide on merging `feat/api13-quick-controls` + `feat/track-encoder-layout` into `main`, (3) F8 is unassigned; F1-F16 fine-tuning still open to the user's list, (4) optional P8 (Gate strip-bank wheel paging) or remove the dead strip-bank helper, (5) commit or gitignore `actual_surface.jpg`.
 
 **UI scaling control is done, merged into `main` and hardware-validated** (build 11
 `33C8884D…4EC3`, deployed): raw CC 23 via absolute binding, one scaling pulse per CC unit (one
@@ -299,13 +299,13 @@ feasible on Cubase 16.0.5):
    log P1), and `accessSlotAtIndex()` must not be used (P4).
 
 Start on a new branch off `main` (e.g. `feat/api13-…`). `probe/api13` stays local for reference.
-The Cubase folder currently holds build `33C8884D…4EC3` (`main`, device `iCON QCon Pro X`;
-Plug-In page round + UI scaling control).
+The Cubase folder currently holds build `D9FB16E3…32D7` (`feat/track-encoder-layout`, device
+`iCON QCon Pro X`).
 ## REMAINING WORK
 
 The migration, the S1–S7/C4 bug round, the cut-over (device name `iCON QCon Pro X`), the
 recording-blink feature, the Plug-In page round (`feat/plugin-slot-switch`) and the UI scaling
-control (`feat/ui-scaling-control`) are done, hardware-validated and merged into `main`.
+control (`feat/ui-scaling-control`) are done, hardware-validated and merged into `main`. The 2026-12-20/21 rounds are on `feat/track-encoder-layout` (pushed 2026-12-21, **not merged into `main`** yet).
 
 1. **Deferred API 1.3 features** — candidates: `canPerform` gating, DirectAccess numeric readouts,
    plugin browser (see NEXT STEP; probe results and Plug-In page API findings in
