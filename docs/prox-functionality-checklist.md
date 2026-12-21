@@ -127,7 +127,7 @@ assignments leave it blank.
   (blink gate on `mStart && mRecord`; `LedButton.setBlinkWhenOn` + `src/midi/ledBlink.ts` ticker,
   tempo-synced: one full blink per project-tempo beat; see `docs/led-blink-findings.md`).
 - [ ] Cycle toggle; Punch (Auto Punch In) `[API]` LED.
-- [ ] Markers: previous / insert / next.
+- [ ] Markers: Prev / Next = `Transport / Locate Previous Marker` / `Locate Next Marker`; **Shift + Prev = `Marker / Insert Marker`** (adds a marker at the cursor; the hardware layer-2 "Add" note 89 also inserts).
 - [ ] Locators: left / right (Shift => set left / set right locator).
 - [ ] Time display (primary locator) mirrored to the segment display.
 
