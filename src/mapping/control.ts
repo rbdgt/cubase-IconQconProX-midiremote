@@ -359,7 +359,13 @@ export function bindControlSection(
       console.log("[markers] Insert Marker pressed (Shift + Prev)");
     }
   });
-  makeTrackedCommandBinding(page, buttons.transport.markers.next.mSurfaceValue, "Transport", "Locate Next Marker");
+  makeTrackedCommandBinding(page, buttons.transport.markers.next.mSurfaceValue, "Transport", "Locate Next Marker").setSubPage(regularSubPage);
+  makeTrackedCommandBinding(page, buttons.transport.markers.next.mSurfaceValue, "Marker", "Insert Cycle Marker").setSubPage(shiftSubPage);
+  buttons.transport.markers.next.addPressCallback((context) => {
+    if (globalState.isShiftModeActive.get(context)) {
+      console.log("[markers] Insert Cycle Marker pressed (Shift + Next)");
+    }
+  });
 
   // Rewind / Forward 
   page.makeValueBinding(buttons.transport.rewind.mSurfaceValue, mTrans.mValue.mRewind).setSubPage(regularSubPage); 
