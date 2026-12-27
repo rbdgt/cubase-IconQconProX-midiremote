@@ -49,9 +49,9 @@ export function runMcuSurface(api: MidiRemoteApi, definition: McuSurfaceDefiniti
 
   const lifecycleCallbacks = new LifecycleCallbacks(driver);
   lifecycleCallbacks.addActivationCallback(() => {
-    console.log("Activating cubase-mcu-midiremote v" + SCRIPT_VERSION);
+    console.log("Activating " + VENDOR_NAME + " " + DEVICE_NAME + " v" + SCRIPT_VERSION);
     console.log(
-      "A newer version may be available at https://github.com/rbdgt/cubase-mcu-midiremote/releases",
+      "A newer version may be available at https://github.com/rbdgt/cubase-IconQconProX-midiremote/releases",
     );
   });
 
