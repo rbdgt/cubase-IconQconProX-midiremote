@@ -35,6 +35,11 @@ jobs:
       - name: Verify Pro X bundle
         run: npm run verify --if-present
 
+      # Generic offline smoke check for every built bundle (Pro X + example surfaces):
+      # loads each bundle against the same mock API and fails if one cannot build its mapping.
+      - name: Smoke-check every bundle
+        run: npm run smoke --if-present
+
       - name: Upload bundles
         uses: actions/upload-artifact@v7
         with:
