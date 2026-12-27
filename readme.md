@@ -31,45 +31,72 @@ Controllers that keep their own standalone script (e.g. a Steinberg CC121 custom
 
 - Support for the second screen (Channel names / Peak indicator / Fader volume indicator when moving fader)
 - Main Volume Leds working (mono only apparently, unfortunately)
-- All Function-buttons (F1-F16) assignable and working as they do on the original hardware with the two layers.
+- All 16 Function buttons (F1–F16) mapped across the two hardware layers (see **Buttons** below)
+- Track-focused encoder layouts: the 8 main encoders (X) control the parameters, the extender encoders (XS) carry the view's global controls
+- Tempo-synced recording blink: the Record button and the record-enable LEDs of armed channels blink while recording is actually happening
+- QCon Pro XS extenders: main unit + any number of extenders, 8 channels each
 
 **Encoder Assignments**
 
 - The lower scribble strip row always shows track names since they are vital to using each channel's buttons and fader, regardless of the encoder assignment. Parameter page numbers are displayed on the otherwise unused two-digit Assignment display instead. If an encoder assignment only has one parameter page, the Assignment display remains blank.
 - Shift-pushing an encoder resets its parameter to the default value, if a static default value is known.
-- The "Track" encoder assignment has additional parameter pages for Low Cut, High Cut, and the Track Quick Controls of the selected track.
-- By default, pushing encoders in the "Pan/Surround" encoder assignment resets a channel's panner instead of toggling its "Monitor Active" state. If you'd like to toggle "Monitor Active" instead, you can set the `resetPanOnEncoderPush` [config option](#configuration-options) to `false`.
-- You can enable and disable EQ bands by pushing their encoders – with one exception: Pushing an EQ gain encoder inverts the EQ gain.
-- Instead of spreading the "Send" encoder assignment options out on four parameter pages, there are only two pages for sends now. The "Level" and "On" pages have been combined into a single page where turning encoders modifies the send level and pushing encoders toggles a send slot's On/Off status. The "Pre/Post" page remains untouched, and the "Bus" page is omitted because the MIDI Remote API doesn't expose send busses. If your Cubase version supports it, there are also four additional pages for Cue sends 1-4.
-- The "Plug-In" encoder assignment always follows the currently focused plugin window to avoid tedious plugin selection via push encoders.
-- The first page of the "Inst" encoder assignment maps encoders to the VST Quick Controls of the currently selected instrument track. The remaining pages map 8 encoders to each part of the channel strip, i.e., gate, compressor, tools, saturation, and limiter. Pushing the last encoder of a channel strip effect toggles the effect's bypass status.
+- Every view uses the same layout: 8 parameters on the main encoders (X), the global / utility controls of the view on the extender encoders (XS). Shift + the view's activator button goes to the previous page.
+- **Track** — single page: Quick Controls 1–8 of the selected track on X; Monitor, Input Gain, Phase, Low Cut and High Cut on XS 1–5. The banner labels the units `Quick Controls` (X) and `Channel` (XS).
+- **Send** — `Sends 1` (send levels on X, On toggles on XS), `Sends 2` (Pre/Post on X, On toggles on XS) and `Cues` (cue send levels on X, On toggles on XS).
+- **Pan** — page 1 `Pan` (pushing an encoder resets the channel's panner; `resetPanOnEncoderPush`), page 2 `Monitor` (Monitor / MIDI Thru toggle), page 3 `Volume` (channel volume; the main scribble row shows the live volume value).
+- **Plug-In** — the parameter pages of the plugin in focus (Remote Control Editor) on X; XS encoders 1–3 = plugin On / Bypass / Edit. The Plug-In button steps through the insert slots of the selected track (Shift + Plug-In = previous slot, empty slots skipped); Channel ◀ ▶ page the plugin's parameter banks, and with SCRUB active the jog wheel pages them too. XS encoder 8 adjusts Cubase's UI scaling on this page.
+- **EQ** — `Equalizer 1` and `Equalizer 2`: 8 EQ parameters per page on X, band On toggles on XS.
+- **Instrument** — `VST Quick Controls` (the instrument plugin's parameters on X, On / Bypass / Edit on XS; skipped on tracks without an instrument plugin), then `Gate`, `Compressor`, `Tools`, `Saturator`, `Limiter` (8 parameters on X, bypass On on XS).
 
 The table below summarizes all available encoder assignments:
 
 <!-- prettier-ignore -->
 | MCU button label | Cubase button label | Available parameter pages |
 | --- | --- | --- |
-| **Track** | Page Up | <ol><li>Monitor</li><li>Pre Gain</li><li>Phase</li><li>Low-Cut Frequency / Enabled</li><li>High-Cut Frequency / Enabled</li><li>Selected Track Quick Controls</li></ol> |
-| **Send** | Page Down | <ul><li>Send Levels / Enabled (8 encoders)</li><li>Send Pre/Post (8 encoders)</li><li>Cue 1 Send Level / Enabled</li><li>Cue 2 Send Level / Enabled</li><li>Cue 3 Send Level / Enabled</li><li>Cue 4 Send Level / Enabled</li></ul> |
-| **Pan/Surround** | Pan | Pan |
-| **Plug-In** | Inserts | All Remote Control Editor parameter pages of the currently focused plugin (all encoders) |
-| **EQ** | EQ | <ul><li>EQ Bands 1 & 2 (8 encoders)</li><li>EQ Bands 3 & 4 (8 encoders)</li></ul> |
-| **Instrument** | FX Send| <ul><li>Remote Control Editor parameters of the selected track's VST instrument (all encoders)</li><li>Channel Strip Gate (8 encoders)</li><li>Channel Strip Compressor (8 encoders)</li><li>Channel Strip Tools (8 encoders)</li><li>Channel Strip Saturation (8 encoders)</li><li>Channel Strip Limiter (8 encoders)</li></ul> |
+| **Track** | Page Up | <ol><li>Track — Quick Controls 1–8 on X, channel input controls (Monitor / Input Gain / Phase / Low Cut / High Cut) on XS</li></ol> |
+| **Send** | Page Down | <ul><li>Sends 1 — send levels on X, On toggles on XS</li><li>Sends 2 — send Pre/Post on X, On toggles on XS</li><li>Cues — cue send levels on X, On toggles on XS</li></ul> |
+| **Pan/Surround** | Pan | <ul><li>Pan</li><li>Monitor (Monitor / MIDI Thru)</li><li>Volume</li></ul> |
+| **Plug-In** | Inserts | All Remote Control Editor parameter pages of the plugin in focus (X); On / Bypass / Edit on XS 1–3; the Plug-In button steps the insert slots |
+| **EQ** | EQ | <ul><li>Equalizer 1 (8 parameters on X, band On on XS)</li><li>Equalizer 2 (8 parameters on X, band On on XS)</li></ul> |
+| **Instrument** | FX Send | <ul><li>VST Quick Controls — instrument plugin parameters on X, On / Bypass / Edit on XS</li><li>Gate</li><li>Compressor</li><li>Tools</li><li>Saturator</li><li>Limiter</li></ul> (strip effects: 8 parameters on X, bypass On on XS) |
 
 **Buttons**
 
-- The 16 Function buttons are unassigned, so you can add whatever function you want. You'll see 16 buttons in the midi remote editor to assign functions to.
+- **Function buttons** — F1–F8 (layer 1) and F9–F16 (layer 2), no Shift variants:
+
+  | Layer | Button | Function |
+  | --- | --- | --- |
+  | 1 | F1 | Control Room: Switch Folddown Select (cycles the downmix preset) |
+  | 1 | F2 | Control Room: main channel bypass inserts (Redline Monitor toggle) |
+  | 1 | F3 | Edit: Ruler Display Format (cycles the ruler notation) |
+  | 1 | F4 | Edit: Snap On/Off |
+  | 1 | F5 | Project: Folding Toggle Tracks |
+  | 1 | F6 | Project: Folding Toggle Selected Track |
+  | 1 | F7 | Automation: Show Automation |
+  | 1 | F8 | *(unassigned)* |
+  | 2 | F9 | Mixer: Views Channel Strip |
+  | 2 | F10 | Mixer: Views EQs |
+  | 2 | F11 | Mixer: Views Inserts |
+  | 2 | F12 | Mixer: Views Sends |
+  | 2 | F13 | Mixer: Views Quick Controls |
+  | 2 | F14 | Mixer: Views Routing |
+  | 2 | F15 | Mixer: Views Cue Sends |
+  | 2 | F16 | Mixer: Expand Channel Strip |
+
+  The F-button LEDs are not script-addressable (hardware), so these buttons give no LED feedback.
 - The Channel Left/Right buttons navigate between encoder assignment pages instead of moving the fader bank left/right by one channel. The latter can be achieved by using the shift-button in combination with the Channel Left/Right buttons.
 - Pressing "Shift + Bank Left" navigates to the first (=leftmost) mixer bank.
 - Pressing "Shift" + "Rewind"/"Forward" moves the cursor to the project's start/end position.
 - Pressing "Shift + Edit" closes all **plugin** windows instead of only the currently active window (I couldn't find a command to "close the currently active window").
 - The "VST" and "Master" buttons are assigned to the handy MixConsole History Undo and Redo commands, respectively. In the default MCU mapping, they would activate instrument and main insert effects encoder assignments. However, these can already be reached via the "Inst" and "Plug-In" encoder assign buttons, so I decided to use the buttons differently.
-- For the same reason, the "Sends" button doesn't activate a send effects encoder assignment. Instead, it turns the rightmost push encoder and the jog wheel into controllers for the value that's currently under the mouse cursor – like the Steinberg CC121's AI knob.
+- The "Sends" button is the general **TAB** switch: it runs *Show Next Tab* (Shift + Sends = *Show Previous Tab*); its LED stays lit.
+- **Markers:** Prev / Next = Locate Previous / Next Marker; Shift + Prev = Insert Marker; Shift + Next = Insert Cycle Marker (the layer-2 "Add" note is unbound).
+- **Jog wheel:** keeps its default Jog / Nudge / Zoom behaviour on every view. Holding **SCRUB** turns the wheel into a page roller (multi-page views: page scrolling; Plug-In page: the plugin's parameter banks) and suppresses the host Jog/Nudge/Zoom commands while it is active; the SCRUB LED mirrors the mode.
 - Pressing "Shift + Display Name/Value" flips the scribble strip display rows
 
 ## Drawbacks
 
-Current limitations of the MIDI Remote API:
+Known limitations:
 
 - The "Track" encoder assignment is missing the "Input Bus" and "Output Bus" pages which are not exposed by the MIDI Remote API.
 - The "Pan/Surround" encoder assignment is missing a second page for vertical panning which is not exposed by the MIDI Remote API.
@@ -79,7 +106,9 @@ Current limitations of the MIDI Remote API:
 - The punch button doesn't light up when "Auto Punch In" is activated – no host value available
 - The "Solo Defeat" button doesn't light up when a channel is in solo mode
 - Channel visibility presets do not yet affect channel assignments since the `MixerBankZone` of the MIDI Remote API doesn't respect channel visibility presets (["`.setFollowVisibility()` is a teaser for future updates"](https://forums.steinberg.net/t/820531/2)).
-- When in mouse value control mode, the encoder's LED ring is not updated to single-dot mode but remains in whatever mode the currently active encoder assignment demands (blocked by https://forums.steinberg.net/t/831123).
+- The F-button LEDs cannot be lit by the script (hardware) — the F1–F16 mappings have no LED feedback.
+- The Channel Settings window tabs (Channel Strip / Equalizer) cannot be switched by any key command, so the TAB button only steps the tabs of zones that expose them.
+- The LCDs are plain ASCII — inverted / highlighted text is not supported by the displays.
 
 ## Troubleshooting
 
