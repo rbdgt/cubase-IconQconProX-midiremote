@@ -21,7 +21,7 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 
 ## Current state (2026-12-21 end of day — read this first)
 
-**Active work is on local branch `feat/track-encoder-layout`** (branched off `feat/api13-quick-controls` `d4521e1`; not merged; **pushed to origin 2026-12-21, again 2026-12-27** — 3 commits: P11–P14/CC121 F1–F4 docs, generic smoke harness, authoring docs). Deployed build: `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` SHA256 `D9FB16E3…32D7` (439 149 bytes, 2026-12-20: night mode removed, recording blink tempo-synced; F3 cycles the ruler display format; F4 = Edit / Snap On/Off; Shift + Prev = Insert Marker, Shift + Next = Insert Cycle Marker; layer-2 Add note unbound; jog wheel default behaviour restored, SCRUB activates page scrolling; PAN page 3 = Volume view; F1 LED not script-addressable, toggle removed — bug log P9); `npm run tsc` 0, `npm run verify` 26/26.
+**Active work is on `main`** — `feat/track-encoder-layout` (incl. `feat/api13-quick-controls` `d4521e1`) was **merged into `main` 2026-12-27 (fast-forward, 31 commits)**, so the deployed build's source is on `main`. Deployed build: `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` SHA256 `D9FB16E3…32D7` (439 149 bytes, 2026-12-20: night mode removed, recording blink tempo-synced; F3 cycles the ruler display format; F4 = Edit / Snap On/Off; Shift + Prev = Insert Marker, Shift + Next = Insert Cycle Marker; layer-2 Add note unbound; jog wheel default behaviour restored, SCRUB activates page scrolling; PAN page 3 = Volume view; F1 LED not script-addressable, toggle removed — bug log P9); `npm run tsc` 0, `npm run verify` 26/26.
 
 (Note: the older sections below describe `main` up to the UI-scaling build, before this branch — this section is authoritative.)
 
@@ -129,12 +129,14 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 
 - **`main`** — current state: migration + bug fixes + verify harness + CI + cut-over merge +
   recording-blink feature + Plug-In encoder page round (`feat/plugin-slot-switch`) + UI scaling
-  control (`feat/ui-scaling-control`) — all merged 2026-12-19.
+  control (`feat/ui-scaling-control`) — all merged 2026-12-19 — **plus the track-layout / API 1.3
+  round (`feat/api13-quick-controls` `d4521e1` + `feat/track-encoder-layout`), merged 2026-12-27 as
+  a fast-forward from `e19f600` (31 commits, 32 files, +3466/−630). `main` is the source of the
+  deployed build `D9FB16E3…32D7`.**
 - Merged branches (`feat/unify-engine`, `feat/surface-factory`, `fix/restore-device-configs`, `NEXT`,
   `feat/led-blink-record`, `feat/blink-transport-gate`, `probe/blink-sync`, `feat/plugin-slot-switch`,
-  `feat/ui-scaling-control`) were deleted after merging — all their commits are in `main`.
-- **`feat/api13-quick-controls`** (`d4521e1`, local only) — command availability report (`src/mapping/commandAvailability.ts`, API 1.3 `canPerform`), dead visibility-preset bindings removed, DirectAccess-filtered Quick Controls page first in Track group. Not merged.  
-- **`feat/track-encoder-layout`** (local only, branched off `feat/api13-quick-controls`) — track-focused encoder layouts + the 2026-12-19 session 2 follow-ups (see "Current state" and the commit log). Not merged/pushed; `actual_surface.jpg` is untracked in the repo.
+  `feat/ui-scaling-control`, `feat/api13-quick-controls`, `feat/track-encoder-layout`) were deleted
+  after merging — all their commits are in `main`.
 - `probe/api13` — temporary API 1.3 probe (local only, not pushed, not merged): commits `d1231d8`,
   `206ae2f`; adds `src/engine/mcu/probe.ts` + a temporary `enhanceMapping` hook in the Pro X
   definition. Keep for reference if more runtime probing is needed.
@@ -284,7 +286,7 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 
 ## NEXT STEP (immediate)
 
-**2026-12-27 — CC121 F1–F4 restored (config only, no script change, same deployed build `D9FB16E3…32D7`, 439 149 bytes).** The CC121's missing piece was the **legacy built-in "Steinberg CC121" device** (Device Setup → Steinberg CC121 → "User Assignable" bank), not the MIDI Remote script. Its function-button key commands had been factory-reset (F1/F2 = Zoom Out/In, F3/F4 = Zoom Out/In Vertically) when Cubase replaced `Defaults.xml` on 2026-12-21 02:20 — the pre-reset file is still on disk as `…\Cubase 16_64\Defaults (Trashed)` and holds the user's values: Function1 = `Mixer / Meters: Reset`, Function2 = `Window Zones / Show/Hide Left Zone`, Function3 = `Window Zones / Show/Hide Lower Zone`, Function4 = `Window Zones / Show/Hide Right Zone`. Patched those four `Category`/`Command` strings in `…\Cubase 16_64\Defaults.xml` (group `Steinberg CC121`) on 2026-12-27 with Cubase closed — backup `Defaults.xml.bak-20261227`, all four command names verified in Cubase 16's `Key Commands.xml`; Foot SW (`Transport / Record`) and the working port selection (`Windows MIDI / Steinberg CC121-1`) left untouched. **Hardware-validated 2026-12-27** (user: "Everything is working correctly" — F1 Reset peaks, F2 left zone, F3 lower zone, F4 right zone all work). Next immediate steps: (1) check the Script Console `[commands] … unavailable: …` line for P14 and switch the two Insert bindings to `Transport` if unavailable, (2) decide on the P12 jog pulse/reset fix (needs hardware validation), (3) hardware validation of Shift+Prev/Shift+Next markers, PAN page 3 Volume view, F3/F4, jog + SCRUB page scrolling, (4) merge decision for `feat/api13-quick-controls` + `feat/track-encoder-layout`, (5) F8 unassigned / F1–F16 list, (6) optional P8, (7) commit or gitignore `actual_surface.jpg`.
+**2026-12-27 — CC121 F1–F4 restored (config only, no script change, same deployed build `D9FB16E3…32D7`, 439 149 bytes).** The CC121's missing piece was the **legacy built-in "Steinberg CC121" device** (Device Setup → Steinberg CC121 → "User Assignable" bank), not the MIDI Remote script. Its function-button key commands had been factory-reset (F1/F2 = Zoom Out/In, F3/F4 = Zoom Out/In Vertically) when Cubase replaced `Defaults.xml` on 2026-12-21 02:20 — the pre-reset file is still on disk as `…\Cubase 16_64\Defaults (Trashed)` and holds the user's values: Function1 = `Mixer / Meters: Reset`, Function2 = `Window Zones / Show/Hide Left Zone`, Function3 = `Window Zones / Show/Hide Lower Zone`, Function4 = `Window Zones / Show/Hide Right Zone`. Patched those four `Category`/`Command` strings in `…\Cubase 16_64\Defaults.xml` (group `Steinberg CC121`) on 2026-12-27 with Cubase closed — backup `Defaults.xml.bak-20261227`, all four command names verified in Cubase 16's `Key Commands.xml`; Foot SW (`Transport / Record`) and the working port selection (`Windows MIDI / Steinberg CC121-1`) left untouched. **Hardware-validated 2026-12-27** (user: "Everything is working correctly" — F1 Reset peaks, F2 left zone, F3 lower zone, F4 right zone all work). Next immediate steps: (1) check the Script Console `[commands] … unavailable: …` line for P14 and switch the two Insert bindings to `Transport` if unavailable, (2) decide on the P12 jog pulse/reset fix (needs hardware validation), (3) hardware validation of Shift+Prev/Shift+Next markers, PAN page 3 Volume view, F3/F4, jog + SCRUB page scrolling, (4) `feat/api13-quick-controls` + `feat/track-encoder-layout` **merged into `main` 2026-12-27** (fast-forward, 31 commits), (5) F8 unassigned / F1–F16 list, (6) optional P8, (7) `actual_surface.jpg` **gitignored 2026-12-27**.
 
 **2026-12-24 (diagnostics only, no code change, same deployed build `D9FB16E3…32D7`, 439 149 bytes).** Three user-reported symptoms all disappeared after one plain Cubase restart (2026-12-23 17:31) — see bug log P11–P14 and the 2026-12-24 validation row: **P11** locate-to-marker moving both locators = Cubase Transport preference `SetCycleOnLocateMarker` (was `1` in `…\Cubase 16_64\Defaults.xml`, now `0`; global preference, only read at start / written on exit — hence "fixed by a restart"); **P12** jog wheel freezing Cubase while playing = stale MIDI Remote state, **latent and unfixed** (jog command outputs stay at `1`, command fired inside the wheel's MIDI-input callback); **P13** CC121 MIDI Remote device instance empty (script intact, duplicate `CC121` port names in `Port Setup.xml` + legacy "Steinberg CC121" device holding `6 - Steinberg CC121-1`); **P14** Shift+Prev / Shift+Next bound to category `Marker` while Cubase 16 lists those commands under `Transport` (verify). Next immediate steps: (1) CC121 recovery (clean duplicate MIDI ports, remove + re-detect the MIDI Remote device, bug log P13), (2) check the Script Console `[commands] … unavailable: …` line for P14 and switch the two Insert bindings to `Transport` if unavailable, (3) decide on the P12 jog pulse/reset fix (needs hardware validation), (4) rest of the 2026-12-21 list unchanged: hardware validation of Shift+Prev/Shift+Next markers, PAN page 3 Volume view, F3/F4, jog + SCRUB page scrolling, (5) merge decision for `feat/api13-quick-controls` + `feat/track-encoder-layout`, (6) F8 unassigned / F1–F16 list, (7) optional P8, (8) commit or gitignore `actual_surface.jpg`.
 
@@ -320,13 +322,12 @@ feasible on Cubase 16.0.5):
    log P1), and `accessSlotAtIndex()` must not be used (P4).
 
 Start on a new branch off `main` (e.g. `feat/api13-…`). `probe/api13` stays local for reference.
-The Cubase folder currently holds build `D9FB16E3…32D7` (`feat/track-encoder-layout`, device
-`iCON QCon Pro X`).
+The Cubase folder currently holds build `D9FB16E3…32D7` (`main`, device `iCON QCon Pro X`).
 ## REMAINING WORK
 
 The migration, the S1–S7/C4 bug round, the cut-over (device name `iCON QCon Pro X`), the
 recording-blink feature, the Plug-In page round (`feat/plugin-slot-switch`) and the UI scaling
-control (`feat/ui-scaling-control`) are done, hardware-validated and merged into `main`. The 2026-12-20/21 rounds are on `feat/track-encoder-layout` (pushed 2026-12-21, **not merged into `main`** yet).
+control (`feat/ui-scaling-control`) are done, hardware-validated and merged into `main`. The 2026-12-20/21 rounds (on `feat/track-encoder-layout`) were **merged into `main` 2026-12-27** (fast-forward, 31 commits incl. `feat/api13-quick-controls`).
 
 1. **Deferred API 1.3 features** — candidates: `canPerform` gating, DirectAccess numeric readouts,
    plugin browser (see NEXT STEP; probe results and Plug-In page API findings in
