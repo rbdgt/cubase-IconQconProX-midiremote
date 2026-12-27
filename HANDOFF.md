@@ -21,7 +21,7 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 
 ## Current state (2026-12-21 end of day — read this first)
 
-**Active work is on local branch `feat/track-encoder-layout`** (branched off `feat/api13-quick-controls` `d4521e1`; not merged; **pushed to origin 2026-12-21**). Deployed build: `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` SHA256 `D9FB16E3…32D7` (439 149 bytes, 2026-12-20: night mode removed, recording blink tempo-synced; F3 cycles the ruler display format; F4 = Edit / Snap On/Off; Shift + Prev = Insert Marker, Shift + Next = Insert Cycle Marker; layer-2 Add note unbound; jog wheel default behaviour restored, SCRUB activates page scrolling; PAN page 3 = Volume view; F1 LED not script-addressable, toggle removed — bug log P9); `npm run tsc` 0, `npm run verify` 26/26.
+**Active work is on local branch `feat/track-encoder-layout`** (branched off `feat/api13-quick-controls` `d4521e1`; not merged; **pushed to origin 2026-12-21, again 2026-12-27** — 3 commits: P11–P14/CC121 F1–F4 docs, generic smoke harness, authoring docs). Deployed build: `Local/icon/qcon-pro-x/icon_qcon-pro-x.js` SHA256 `D9FB16E3…32D7` (439 149 bytes, 2026-12-20: night mode removed, recording blink tempo-synced; F3 cycles the ruler display format; F4 = Edit / Snap On/Off; Shift + Prev = Insert Marker, Shift + Next = Insert Cycle Marker; layer-2 Add note unbound; jog wheel default behaviour restored, SCRUB activates page scrolling; PAN page 3 = Volume view; F1 LED not script-addressable, toggle removed — bug log P9); `npm run tsc` 0, `npm run verify` 26/26.
 
 (Note: the older sections below describe `main` up to the UI-scaling build, before this branch — this section is authoritative.)
 
@@ -37,7 +37,7 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
 - **F-buttons (F1–F8 / layer-2 F9–F16):** 2026-12-19, NO Shift variants: Layer 1 = F1 `Control Room / Switch: Folddown Select` (cycles downmix presets; F-button LEDs are not script-addressable — bug log P9, assumed for all F1—F16; the `mSelectNextDownmixPresetValue` display/title callbacks never fire either), F2 value binding on `mControlRoom.mMainChannel.mBypassInserts` (Redline Monitor in the Control Room, toggle), F3 `Edit / Ruler Display Format` (cycles the ruler notation: Bars+Beats → Seconds → Timecode → …; command pulsed via a hidden-variable pool), F4 `Edit / Snap On/Off (snap on/off toggle)`, F5 `Project / Folding: Toggle Tracks`, F6 `Project / Folding: Toggle Selected Track`, F7 `Automation / Show Automation`; F8 unassigned (LED dim-room / night mode removed 2026-12-20). Layer 2 = Mixer visibility toggles `Views: Channel Strip`, `Views: EQs`, `Views: Inserts`, `Views: Sends`, `Views: Quick Controls`, `Views: Routing`, `Views: Cue Sends` + `Expand: Channel Strip`.
 - **Marker buttons (2026-12-21):** Prev / Next = `Transport / Locate Previous Marker` / `Locate Next Marker`; **Shift + Prev = `Marker / Insert Marker`** (position marker at the cursor), **Shift + Next = `Marker / Insert Cycle Marker`** (cycle marker on the active track); regular and shift bindings are sub-page-scoped like Undo/History; the hardware layer-2 "Add" note (89) is unbound (removed 2026-12-21 on request). (`Transport / Insert Marker` does not exist in Cubase 16 - the category fix landed in `938ee8f`.) **Caveat (2026-12-24):** if "Locate Previous/Next Marker" also moves both locators, that is the Cubase Transport preference "Cycle follows when locating to Markers" (`SetCycleOnLocateMarker` in `…\Cubase 16_64\Defaults.xml`) — not the script; see bug log P11. The `Marker` vs `Transport` category claim above is disputed: Cubase 16's key-command list has `Insert Marker` / `Insert Cycle Marker` under `Transport` (bug log P14, verify via the Script Console `[commands]` line).
 - **Diagnostics round (2026-12-24, no code change, same `D9FB16E3…32D7` build):** three reported symptoms all resolved by one plain Cubase restart (2026-12-23 17:31) — logged as bug log **P11** (locate-to-marker sets both locators = Cubase preference `SetCycleOnLocateMarker`, now `0`), **P12** (jog wheel froze Cubase while playing = stale MIDI Remote state; no crash dump; **latent, unfixed**: the jog command outputs `mJogLeft/Right` + `mJogCommandLeft/Right` are set to `1` and never reset to `0`, and the command fires synchronously inside the wheel's MIDI-input callback) and **P13** (CC121 MIDI Remote device instance empty — script intact, duplicate `CC121` port names in `Port Setup.xml` + the legacy "Steinberg CC121" device holding `6 - Steinberg CC121-1`). Recover a device instance by removing + re-detecting it; a device's `…\MIDI Remote\User Settings\*_globalmappings.json` and `Defaults.xml` are only rewritten on exit, so copy them before restarting when chasing this class of issue. **Correction (2026-12-27):** the actually missing CC121 feature was the **legacy built-in "Steinberg CC121" device** — its Function1–4 key-command assignments (`Mixer / Meters: Reset`; `Window Zones / Show/Hide Left|Lower|Right Zone`) were factory-reset when Cubase replaced `Defaults.xml` on 2026-12-21 02:20 (old file preserved as `…\Cubase 16_64\Defaults (Trashed)`); restored into `Defaults.xml` on 2026-12-27 (backup `Defaults.xml.bak-20261227`). The MIDI Remote CC121 instance was fine (a pages-only `globalmappings.json` is normal — Doepfer/Kurzweil look the same); the duplicate CC121 port names were not the cause. Bug log P13. **Hardware-validated 2026-12-27 — F1–F4 all work** (user: "Everything is working correctly").
-- **Docs:** HANDOFF, `docs/prox-bug-log.md` (P7/P8, sign-off), `docs/prox-functionality-checklist.md` (§2.4/§5/§9/§15/§16) and `docs/api-1.3-opportunities.md` updated 2026-12-19; bug log P9/P10, checklist and the marker/PAN/jog/F3/F4 notes updated 2026-12-21; bug log P11–P14 + 2026-12-24 validation row added 2026-12-24; P13 corrected + CC121 F1–F4 config restore recorded and hardware-validated 2026-12-27; README scope widened + repo-scope decision recorded 2026-12-27.
+- **Docs:** HANDOFF, `docs/prox-bug-log.md` (P7/P8, sign-off), `docs/prox-functionality-checklist.md` (§2.4/§5/§9/§15/§16) and `docs/api-1.3-opportunities.md` updated 2026-12-19; bug log P9/P10, checklist and the marker/PAN/jog/F3/F4 notes updated 2026-12-21; bug log P11–P14 + 2026-12-24 validation row added 2026-12-24; P13 corrected + CC121 F1–F4 config restore recorded and hardware-validated 2026-12-27; README scope widened + repo-scope decision recorded 2026-12-27; smoke harness (`npm run smoke`, `scripts/mock-midi-remote-api.mjs`), authoring pitfalls/checklist and a `new:device` scaffold re-validation (simple + mcu) added 2026-12-27.
 
 ## TL;DR status
 
@@ -217,10 +217,16 @@ meter). Next: pick the first API 1.3 feature — see **NEXT STEP (immediate)**.
   exit 1, runtime command bindings 62 vs 45 = the 17 removed `Meters: Reset` bindings). The mock's
   `mDefaults` return 8 send slots / 4 cue channels; the script does not need Cubase or the `.api`
   files.
-- **CI (`.github/workflows/build.yml`):** on push/PR runs `npm ci`, `npm run build` and
-  `npm run verify --if-present`, then uploads `dist/` as the `dist` artifact (Node 20,
-  windows-latest, actions checkout/setup-node/upload-artifact v7). `npm run tsc` is not in CI (it
-  needs the gitignored `.api/v1` SDK types).
+- **Generic bundle smoke check (no hardware):** `npm run smoke` (`scripts/smoke-bundles.mjs`) loads
+  every bundle in `dist/` against the same recording mock (`scripts/mock-midi-remote-api.mjs`,
+  extracted from `verify-bundle.mjs` 2026-12-27) and fails if a bundle throws while building its
+  mapping, creates no device driver, sets up no port detection, or binds nothing. Surface-agnostic
+  (Pro X + the example surfaces) — the check for new custom surfaces;
+  `node scripts/smoke-bundles.mjs <bundle.js>` checks specific bundles.
+- **CI (`.github/workflows/build.yml`):** on push/PR runs `npm ci`, `npm run build`,
+  `npm run verify --if-present` and `npm run smoke --if-present`, then uploads `dist/` as the `dist`
+  artifact (Node 20, windows-latest, actions checkout/setup-node/upload-artifact v7). `npm run tsc`
+  is not in CI (it needs the gitignored `.api/v1` SDK types).
 
 ## API 1.3 policy (decided with the user)
 
@@ -442,7 +448,8 @@ control (`feat/ui-scaling-control`) are done, hardware-validated and merged into
 
 - Authoring: `docs/authoring.md`, `src/surfaces/{types,kit,index}.ts`, `src/mapping/presets.ts`,
   `src/midi/bindings.ts`, `src/engine/{core,simple,index}.ts`, `src/entry.ts`, `tsup.config.ts`,
-  `scripts/new-device.mjs`.
+  `scripts/new-device.mjs`, `scripts/smoke-bundles.mjs`, `scripts/mock-midi-remote-api.mjs`,
+  `scripts/verify-bundle.mjs`.
 - MCU engine: `src/engine/mcu/{index,options}.ts` → devices (`src/devices/*`), MIDI (`src/midi/*`),
   mapping (`src/mapping/*`), `src/state.ts`.
 - Pro X: `src/surfaces/icon_qcon-pro-x/definition.ts` (the built one) and
@@ -460,5 +467,6 @@ npm ci
 npm run tsc          # must be 0, no output
 $env:CUBASE_DRIVER_SCRIPTS_PATH="$env:TEMP\cubase_export_test"; npm run build   # must be EXIT 0
 npm run verify       # 26 checks
+npm run smoke        # every bundle in dist (Pro X + examples)
 ```
 Then see **REMAINING WORK** (deferred features / optional branch cleanup).

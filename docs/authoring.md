@@ -17,18 +17,55 @@ compiles it, and (if configured) exports it straight into Cubase's `Driver Scrip
    ```
    npm run new:device -- "Acme" "Knobby 4"
    ```
-   This writes `src/surfaces/acme_knobby4/definition.ts` from a template.
+   This writes `src/surfaces/acme_knobby-4/definition.ts` from a template.
 2. Edit the definition (describe controls + host mapping).
 3. Build + export:
    ```
    npm run build          # build every surface
    npm run dev            # rebuild on save (watch)
    ```
-4. In Cubase: open the **MIDI Remote** panel → **Reload Scripts** to pick up changes. The script
+4. Check it offline (no hardware, no Cubase):
+   ```
+   npm run smoke
+   ```
+5. In Cubase: open the **MIDI Remote** panel → **Reload Scripts** to pick up changes. The script
    appears under its vendor/device name.
 
-Build just one surface: `ONLY=acme_knobby4 npm run build`
-(PowerShell: `$env:ONLY="acme_knobby4"; npm run build`).
+Build just one surface: `ONLY=acme_knobby-4 npm run build`
+(PowerShell: `$env:ONLY="acme_knobby-4"; npm run build`).
+
+## Verifying a surface offline
+
+Two harnesses load a built bundle against a recording mock of the MIDI Remote API
+(`scripts/mock-midi-remote-api.mjs`) — no hardware, no Cubase needed:
+
+| command | what it checks |
+| --- | --- |
+| `npm run smoke` | **every** bundle in `./dist`: fails if a bundle throws while building its mapping, creates no device driver, sets up no port detection, or binds nothing; prints the identity, binding counts and detection expectations of each. Generic — use this for any new surface. |
+| `npm run verify` | the Pro X-specific invariants (driver identity, S1/S2/S3/S6/C4). Pro X only. |
+
+`node scripts/smoke-bundles.mjs <bundle.js> [...]` checks specific bundles. CI runs both after the
+build.
+
+## Pitfalls (API 1.3 facts learned the hard way)
+
+- **Never read host callback slots back during script load** (`page.mOnActivate`,
+  `surfaceValue.mOnProcessValueChange`, …) — Cubase throws `DukValue is uninitialized` and aborts
+  the mapping. The mock models this: reads while loading throw.
+- **Host actions belong in timer callbacks, not in value-change handlers.** Firing a host command
+  synchronously inside a MIDI-input callback re-enters the script (command → host callback → MIDI
+  out) and can leave the host unresponsive (bug log P12).
+- **Command bindings cannot be triggered programmatically.** Pulse a custom value variable that is
+  bound to the command instead: set `1`, reset to `0` later from a timer (~30–75 ms).
+- **Pulse outputs back to 0.** A command/value output that stays at `1` makes the host see it as
+  permanently pressed (P12).
+- **Do not call `setWrapAround(false)` on parameter bank zones** — on Cubase 16 it falls back to
+  the raw parameter list instead of the Remote Control Editor pages (P5).
+- **Do not create/index insert-effect viewers inside host callbacks** (`accessSlotAtIndex`,
+  `getRuntimeID`) — it wedges the mapping until Cubase restarts (P4).
+- **`mOnProcessValueChange` does not fire for values set programmatically** with `setProcessValue`
+  — use your own callback (see `JogWheel.addJogCallback`).
+- **Sysex data bytes are 7-bit** — high-bit / inverted LCD characters are impossible (P10).
 
 ## Export path
 
@@ -152,8 +189,10 @@ src/surfaces/icon_qcon-pro-x/       Pro X definition (device "iCON QCon Pro X") 
 src/engine/index.ts                 runSurface(): dispatches on the definition's `engine`
 src/entry.ts                        the single bundle entry used for every surface
 tsup.config.ts                      auto-discovers surfaces, builds + exports them
-scripts/new-device.mjs              surface scaffolder (simple surfaces)
-scripts/verify-bundle.mjs           offline bundle check: runs a built bundle against a mock API
+scripts/new-device.mjs              surface scaffolder (simple + mcu templates)
+scripts/mock-midi-remote-api.mjs    recording mock API shared by both offline harnesses
+scripts/verify-bundle.mjs           Pro X offline check: built bundle vs the mock API (invariants)
+scripts/smoke-bundles.mjs           generic smoke check: every built bundle vs the mock API
 ```
 
 ## MCU surfaces (`@type mcu`)
@@ -191,6 +230,20 @@ sit next to the frozen pre-migration script in `Local/icon/qcon_pro_x/` (undersc
 has been removed and the definition now owns the original `iCON QCon Pro X` identity (exporting to
 `Local/icon/qcon-pro-x/`). Never let two scripts declare the same device name.
 
+
+## Checklist for a new surface
+
+1. `npm run new:device -- "Vendor" "Device"` (default `simple`; add `mcu` as the third argument for
+   Mackie-Control-compatible hardware).
+2. Fill in `detection` — copy the exact port names from Cubase's Studio Setup (MIDI Port Setup).
+3. `surface(surface)`: declare the controls with the `kit` factories and their MIDI bindings.
+4. `map({ page, elements, ... })`: bind them with the presets or the raw API.
+5. `npx tsc --noEmit` — the definition must type-check (API 1.3 types from `.api/v1`).
+6. Build only that surface, without exporting into the real Cubase folder:
+   `$env:ONLY="<vendor>_<device>"; $env:CUBASE_DRIVER_SCRIPTS_PATH="$env:TEMP\cubase_export_test"; npm run build`
+7. `npm run smoke` — the new bundle must load cleanly and print its bindings.
+8. Cubase: MIDI Remote panel → **Reload Scripts**; the script appears under its vendor/device name.
+9. Keep the pitfalls above in mind — they are the difference between "loads" and "works on hardware".
 
 ## Roadmap / known limitations
 
