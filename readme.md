@@ -1,4 +1,4 @@
-# Cubase Midiremote for iCON QCon Pro X
+# Cubase MIDI Remote scripts — iCON QCon Pro X (MCU) & custom surfaces
 
 [![Latest version](https://img.shields.io/github/package-json/v/bjoluc/cubase-xtouch-midiremote)](https://github.com/bjoluc/cubase-xtouch-midiremote/releases)
 <!-- ![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/bjoluc/cubase-xtouch-midiremote/build.yml) -->
@@ -7,7 +7,8 @@
 <!-- [![semantic-release](https://img.shields.io/badge/%20%20%F0%9F%93%A6%F0%9F%9A%80-semantic--release-e10079.svg)](https://github.com/semantic-release/semantic-release) -->
 [![Support me on Ko-fi](https://img.shields.io/badge/%E2%98%95-Support%20me%20on%20Ko--fi-brown)](https://ko-fi.com/rbdgt)
 
-Cubase MIDI Remote Script for iCON QCon Pro X using the MCU Protocol
+Cubase MIDI Remote scripts: the **iCON QCon Pro X** (and Pro XS extender) surface built on the MCU
+protocol, next to a generic surface scaffold for other custom controllers.
 
 <div align="center">
   <img alt="Surface Screenshot" width="800" src="./images/surface.png">
@@ -16,6 +17,15 @@ Cubase MIDI Remote Script for iCON QCon Pro X using the MCU Protocol
 Code forked from [bjoluc/cubase-mcu-midiremote](https://github.com/bjoluc/cubase-mcu-midiremote) and adapted specifically for the iCON QCon Pro X.
 
 So most credits go to bjoluc for providing a good base to work from. Most of the text below is lifted quite literally from bjoluc's repository because it is also relevant for this project.
+
+## Scope — what lives in this repo
+
+One repository, two roles:
+
+- **The iCON QCon Pro X surface** — the production surface: the MCU engine (`src/engine/mcu`, `src/devices`, `src/midi`, `src/mapping`) and its encoder-page layouts. The features, encoder assignments and buttons described below all belong to this surface.
+- **A generic surface scaffold for custom controllers** — one folder per device, `src/surfaces/<vendor>_<device>/definition.ts`, discovered at build time by `tsup.config.ts` (one bundle per surface, exported to `…/Driver Scripts/Local/<vendor>/<device>/`). Non-MCU controllers use the `simple` engine (`src/engine/simple.ts`) with the control factories in `src/surfaces/kit.ts` and the presets in `src/mapping/presets.ts`; MCU-compatible surfaces use `@type mcu` with their own definition (`src/surfaces/icon_qcon-pro-x/definition.ts` is the reference). `npm run new:device -- "Vendor" "Device" [simple|mcu]` scaffolds a definition and `docs/authoring.md` is the authoring guide. Two example surfaces (**Cline Examples Fader 8** and **Knobby 4**) double as a build smoke test. `npm run verify` runs the built Pro X bundle against a mock MIDI Remote API (no hardware, no Cubase).
+
+Controllers that keep their own standalone script (e.g. a Steinberg CC121 custom script) are not part of the MCU engine and don't need to be added here.
 
 **Main features**
 

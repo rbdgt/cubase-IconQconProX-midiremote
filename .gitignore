@@ -3,3 +3,5 @@ dist/
 .vscode/
 .api/
 .env
+# Local working photo of the physical surface (not documentation)
+actual_surface.jpg
