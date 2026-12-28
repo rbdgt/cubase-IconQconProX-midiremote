@@ -23,7 +23,11 @@ Reference implementations:
     and it is **tempo-synced** — one full 50 % blink per project-tempo beat (BPM from
     `host.mTransport.mTimeDisplay.mOnChangeTempoBPM`, default 120 until the host reports it). The
     F8 "LED all on" night mode (which also made Read/Write and the transport-state buttons blink)
-    was removed.
+    was removed. **2026-12-28: tempo sync removed** — the blink is a fixed 500 ms cycle now
+    (250 ms on / 250 ms off, `BLINK_PERIOD_MS` in `src/midi/ledBlink.ts`); the phase is sampled
+    from the wall clock on every tick (`Math.floor(performance.now() / 250) % 2`), the
+    `mOnChangeTempoBPM` host callback is gone. The old stateful phase (dt × BPM) had also made the
+    rate follow the project tempo (60 BPM → 1 Hz, 180 BPM → 3 Hz), which read as inconsistent.
   - **Encoder-view buttons (2026-12-28):** `LedButton.setBlinkAlways(true)` — a second,
     gate-independent blink mode. All six encoder-view buttons (assign buttons: Track, Send, Pan,
     Plug-In, EQ, Instrument) are **lit by default** (set in an activation callback in
@@ -32,7 +36,11 @@ Reference implementations:
     `onDeactivated` clears it and re-sends a solid LED (`setLedValue(1)`). The blink ticker in
     `/midi/ledBlink` no longer short-circuits on the recording gate — the gate is passed into
     `LedButton.applyBlinkPhase(context, phaseOn, recordingGateActive)` and each button decides
-    (`setBlinkAlways` ignores the gate, `setBlinkWhenOn` still requires it).
+    (`setBlinkAlways` ignores the gate, `setBlinkWhenOn` still requires it). Blink rate: the fixed
+    500 ms cycle. **Bug fixed 2026-12-28:** `applyBlinkPhase` only checked `logicalOn`, which the
+    physical press/release echo resets to 0 (`onSurfaceValueChange`) — pressing the selected view
+    button stopped its blink (LED stuck solid). "On" is now `logicalOn || ledValue` (the sticky
+    `setLedValue` override), so the blink survives presses.
 - `probe/led-dim` (`80b3438`..`8c7e97f`, local only) — note-on velocity ladder probe
   (`src/engine/mcu/led-dim-probe.ts`).
 - `probe/led-blink` (`a9260fc`..`da15c33`, local only) — blink prototypes (blink-when-off variant for

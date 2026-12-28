@@ -129,8 +129,8 @@ class LedButtonDecorator {
   /**
    * Makes the button LED blink while it is logically on (when the LED would otherwise be solid)
    * and the recording blink gate is active. While the button is logically off, the LED just stays
-   * off. The blinking is driven by the tempo-synced ticker in `/midi/ledBlink` (one full blink per
-   * project-tempo beat; see `docs/led-blink-findings.md`).
+   * off. The blinking is driven by the 500 ms ticker in `/midi/ledBlink` (see
+   * `docs/led-blink-findings.md`).
    */
   setBlinkWhenOn = (enabled: boolean) => {
     this.blinkWhenOn = enabled;
@@ -168,7 +168,10 @@ class LedButtonDecorator {
     phaseOn: boolean,
     recordingGateActive = false,
   ) => {
-    if (!this.logicalOn.get(context)) {
+    // "On" = the logical state (host value / press echo) OR the sticky `setLedValue` override: a
+    // physical press/release echo resets `logicalOn` to 0, but a button held on with `setLedValue`
+    // (e.g. the encoder-view buttons) must keep blinking.
+    if (!this.logicalOn.get(context) && !this.ledValue.get(context)) {
       return;
     }
     if (!this.blinkAlways && !(this.blinkWhenOn && recordingGateActive)) {

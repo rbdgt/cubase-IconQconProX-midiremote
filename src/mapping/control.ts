@@ -4,7 +4,7 @@ import { makeTrackedCommandBinding } from "./commandAvailability";
 import { isScrubButtonOwnedByView } from "./jogWheelGate";
 import { MainDevice } from "/devices";
 import type { McuSurfaceOptions } from "/engine/mcu/options";
-import { setBlinkTempoBPM, setLedBlinkGate } from "/midi/ledBlink";
+import { setLedBlinkGate } from "/midi/ledBlink";
 import { GlobalState } from "/state";
 import { LifecycleCallbacks, TimerUtils } from "/util";
 
@@ -312,13 +312,6 @@ export function bindControlSection(
   page.makeValueBinding(buttons.automation.read.mSurfaceValue, host.mTrackSelection.mMixerChannel.mValue.mAutomationRead).setTypeToggle(); 
   page.makeValueBinding(buttons.automation.write.mSurfaceValue, host.mTrackSelection.mMixerChannel.mValue.mAutomationWrite).setTypeToggle(); 
 
-  // Tempo for tempo-synced LED blinking (default 120 BPM until the host reports the project tempo).
-  host.mTransport.mTimeDisplay.mOnChangeTempoBPM = (_context, _mapping, tempoBPM) => {
-    if (tempoBPM > 0) {
-      setBlinkTempoBPM(tempoBPM);
-      console.log("[blink] tempo=" + tempoBPM + " BPM");
-    }
-  };
   makeTrackedCommandBinding(page, buttons.automation.project.mSurfaceValue, "Project", "Bring To Front"); 
   makeTrackedCommandBinding(page, buttons.automation.mixer.mSurfaceValue, "Devices", "Mixer");
 
@@ -374,8 +367,8 @@ export function bindControlSection(
   // The Record button LED blinks while recording is active — but only while the transport is
   // actually running (the LED is binary, so this is the closest a "recording" indication can get to
   // a dimmed LED — see docs/led-blink-findings.md).
-  // Record blinks while recording is actually happening (recording gate), tempo-synced: one full
-  // blink per project-tempo beat (see `/midi/ledBlink`).
+  // Record blinks while recording is actually happening (recording gate), fixed 500 ms blink (see
+  // `/midi/ledBlink`).
   buttons.transport.record.setBlinkWhenOn(true);
 
   // The blink gate: registered LEDs only blink while recording is actually happening, i.e. the

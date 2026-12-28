@@ -33,7 +33,7 @@ Controllers that keep their own standalone script (e.g. a Steinberg CC121 custom
 - Main Volume Leds working (mono only apparently, unfortunately)
 - All 16 Function buttons (F1–F16) mapped across the two hardware layers (see **Buttons** below)
 - Track-focused encoder layouts: the 8 main encoders (X) control the parameters, the extender encoders (XS) carry the view's global controls
-- Tempo-synced recording blink: the Record button and the record-enable LEDs of armed channels blink while recording is actually happening
+- Recording blink: the Record button and the record-enable LEDs of armed channels blink (fixed 500 ms) while recording is actually happening
 - QCon Pro XS extenders: main unit + any number of extenders, 8 channels each
 
 **Encoder Assignments**

@@ -13,23 +13,17 @@ export function setLedBlinkGate(active: boolean) {
   blinkGateActive = active;
 }
 
-/** Current project tempo in BPM (default 120 until the host reports it). */
-let blinkTempoBPM = 120;
-
-export function setBlinkTempoBPM(tempoBPM: number) {
-  if (tempoBPM > 0) {
-    blinkTempoBPM = tempoBPM;
-  }
-}
+/** Full blink cycle (on + off) in milliseconds: 500 ms = 250 ms on / 250 ms off. */
+const BLINK_PERIOD_MS = 500;
 
 /**
- * Blink ticker for `LedButton`s registered via `setBlinkWhenOn(true)`.
+ * Blink ticker for `LedButton`s registered via `setBlinkWhenOn(true)` / `setBlinkAlways(true)`.
  *
- * The blink phase is derived from the project tempo: one full 50 % on / 50 % off blink per beat,
- * with the beat position advanced by elapsed wall-clock time * BPM / 60 (tempo from
- * `host.mTransport.mTimeDisplay.mOnChangeTempoBPM`, default 120 BPM). Both clocks below
- * (`page.mOnIdle` ~9.1 Hz and the `timerUtils` idle tick ~11 Hz) advance and apply the same phase,
- * giving ~50 ms phase resolution. See `docs/led-blink-findings.md`.
+ * Fixed blink rate: one full 50 % on / 50 % off blink every `BLINK_PERIOD_MS` (500 ms). The phase
+ * is sampled from the wall clock on every tick, so both clocks below (`page.mOnIdle` ~9.1 Hz and
+ * the `timerUtils` idle tick ~11 Hz, ~50 ms resolution) agree and stalls self-correct. The previous
+ * tempo-synced phase (one blink per project beat) was removed 2026-12-28 — the rate varied with the
+ * project tempo. See `docs/led-blink-findings.md`.
  *
  * Robustness (learned on the XS, whose strip 8 record LED occasionally ignored a single LED
  * message when several LEDs blinked at once, although it was sent in lockstep):
@@ -39,25 +33,16 @@ export function setBlinkTempoBPM(tempoBPM: number) {
  *    without toggling, so a lost message self-corrects within ~50-90 ms.
  */
 export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: TimerUtils) {
-  let phaseOn = true;
-  let beatPosition = 0;
-  let lastUpdateTime = 0;
   let wasGateActive = false;
 
   let rotateOffset = 0;
 
-  // Tempo-synced phase: one full blink (50 % on / 50 % off) per beat. Beat position advances by
-  // elapsed wall-clock time * BPM / 60, so tempo changes adjust the rate smoothly. Both the
-  // page.mOnIdle (~9.1 Hz) and timerUtils (~11 Hz) clocks feed this -> ~50 ms phase resolution.
-  const updatePhase = () => {
-    const now = performance.now();
-    const dtSeconds = lastUpdateTime === 0 ? 0 : Math.min(0.5, Math.max(0, (now - lastUpdateTime) / 1000));
-    lastUpdateTime = now;
-    beatPosition = (beatPosition + dtSeconds * (blinkTempoBPM / 60)) % 1;
-    phaseOn = Math.floor(beatPosition * 2) % 2 === 0;
-  };
+  // Fixed-rate phase from the wall clock: half a period on, half off. Every tick just samples it
+  // (no state to drift); both clock sources therefore always agree on the phase.
+  const currentPhase = () => Math.floor(performance.now() / (BLINK_PERIOD_MS / 2)) % 2 === 0;
 
   const applyPhaseToAll = (context: MR_ActiveDevice, source: string) => {
+    const phaseOn = currentPhase();
     const buttons = getBlinkButtons();
     const count = buttons.length;
     // Rotate the send order every call so no LED is always last (or first) in the burst, in case
@@ -75,14 +60,13 @@ export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: Tim
     }
   };
 
-  // Clock 1: page.mOnIdle (~9.1 Hz) - advances the tempo-synced phase and applies it.
+  // Clock 1: page.mOnIdle (~9.1 Hz) - applies the current wall-clock phase.
   page.mOnIdle = (context) => {
     try {
       if (!reassertStarted) {
         reassertStarted = true;
         scheduleReassert(context);
       }
-      updatePhase();
       applyPhaseToAll(context, "page.mOnIdle");
       if (!blinkGateActive && wasGateActive) {
         // Gate turned off (recording stopped): restore the normal solid LED states of gated buttons.
@@ -97,8 +81,8 @@ export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: Tim
     }
   };
 
-  // Clock 2: the engine's timerUtils idle tick (~11 Hz) - advances the same phase (improves
-  // resolution) and re-asserts it so a lost LED message self-corrects quickly.
+  // Clock 2: the engine's timerUtils idle tick (~11 Hz) - re-applies the current phase so a lost
+  // LED message self-corrects quickly and the phase resolution stays ~50 ms.
   let reassertStarted = false;
   let tickNo = 0;
   const scheduleReassert = (context: MR_ActiveDevice) => {
@@ -107,7 +91,6 @@ export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: Tim
       context,
       `ledBlinkReassert-${tick}`,
       (tickContext) => {
-        updatePhase();
         applyPhaseToAll(tickContext, "timerUtils");
         scheduleReassert(tickContext);
       },
