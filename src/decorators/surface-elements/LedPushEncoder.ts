@@ -22,9 +22,8 @@ export enum EncoderDisplayMode {
  */
 const ENCODER_ACCELERATION_THRESHOLDS_MS: ReadonlyArray<{ maxIntervalMs: number; factor: number }> =
   [
-    { maxIntervalMs: 30, factor: 8 },
-    { maxIntervalMs: 60, factor: 4 },
-    { maxIntervalMs: 120, factor: 2 },
+    { maxIntervalMs: 40, factor: 4 },
+    { maxIntervalMs: 90, factor: 2 },
   ];
 
 const encoderAccelerationFactor = (intervalMs: number) => {

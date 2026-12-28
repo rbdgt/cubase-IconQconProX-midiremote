@@ -40,7 +40,7 @@ Controllers that keep their own standalone script (e.g. a Steinberg CC121 custom
 
 - The lower scribble strip row always shows track names since they are vital to using each channel's buttons and fader, regardless of the encoder assignment. Parameter page numbers are displayed on the otherwise unused two-digit Assignment display instead. If an encoder assignment only has one parameter page, the Assignment display remains blank.
 - Shift-pushing an encoder resets its parameter to the default value, if a static default value is known.
-- Turning an encoder faster moves the parameter further per detent (speed-based acceleration: about ×2 below 120 ms between encoder messages, ×4 below 60 ms, ×8 below 30 ms; slow turns keep the single-step resolution).
+- Turning an encoder faster moves the parameter further per detent (speed-based acceleration: about ×2 below 90 ms between encoder messages, ×4 below 40 ms; slow turns keep the single-step resolution).
 - Every view uses the same layout: 8 parameters on the main encoders (X), the global / utility controls of the view on the extender encoders (XS). Shift + the view's activator button goes to the previous page.
 - The six encoder-view buttons (Track, Send, Pan, Plug-In, EQ, Instrument) are lit by default; the view that is currently selected blinks.
 - Moving a **fader** shows the fader's level (the volume parameter value — not the meter level) on the primary (top) scribble row in place of the encoder parameter (e.g. `Pan`) for 3 seconds, or until the encoder parameter changes.
