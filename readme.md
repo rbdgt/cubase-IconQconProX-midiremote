@@ -43,7 +43,7 @@ Controllers that keep their own standalone script (e.g. a Steinberg CC121 custom
 - Every view uses the same layout: 8 parameters on the main encoders (X), the global / utility controls of the view on the extender encoders (XS). Shift + the view's activator button goes to the previous page.
 - The six encoder-view buttons (Track, Send, Pan, Plug-In, EQ, Instrument) are lit by default; the view that is currently selected blinks.
 - Moving a **fader** shows the fader's level (the volume parameter value — not the meter level) on the primary (top) scribble row in place of the encoder parameter (e.g. `Pan`) for 3 seconds, or until the encoder parameter changes.
-- **Track** — single page: Quick Controls 1–8 of the selected track on X; Monitor, Input Gain, Phase, Low Cut and High Cut on XS 1–5. The banner labels the units `Quick Controls` (X) and `Channel` (XS).
+- **Track** — single page: Quick Controls 1–8 of the selected track on X; Monitor, Input Gain, Phase, Low Cut Freq, Low Cut Slope, High Cut Freq and High Cut Slope on XS 1–7 (XS 8 empty). The banner labels the units `Quick Controls` (X) and `Channel` (XS).
 - **Send** — `Sends 1` (send levels on X, On toggles on XS), `Sends 2` (Pre/Post on X, On toggles on XS) and `Cues` (cue send levels on X, On toggles on XS).
 - **Pan** — page 1 `Pan` (pushing an encoder resets the channel's panner; `resetPanOnEncoderPush`), page 2 `Monitor` (Monitor / MIDI Thru toggle), page 3 `Volume` (channel volume; the main scribble row shows the live volume value).
 - **Plug-In** — the parameter pages of the plugin in focus (Remote Control Editor) on X; XS encoders 1–3 = plugin On / Bypass / Edit. The Plug-In button steps through the insert slots of the selected track (Shift + Plug-In = previous slot, empty slots skipped); Channel ◀ ▶ page the plugin's parameter banks, and with SCRUB active the jog wheel pages them too. XS encoder 8 adjusts Cubase's UI scaling on this page.
@@ -55,7 +55,7 @@ The table below summarizes all available encoder assignments:
 <!-- prettier-ignore -->
 | MCU button label | Cubase button label | Available parameter pages |
 | --- | --- | --- |
-| **Track** | Page Up | <ol><li>Track — Quick Controls 1–8 on X, channel input controls (Monitor / Input Gain / Phase / Low Cut / High Cut) on XS</li></ol> |
+| **Track** | Page Up | <ol><li>Track — Quick Controls 1–8 on X, channel input controls (Monitor / Input Gain / Phase / Low Cut Freq / Low Cut Slope / High Cut Freq / High Cut Slope) on XS 1–7</li></ol> |
 | **Send** | Page Down | <ul><li>Sends 1 — send levels on X, On toggles on XS</li><li>Sends 2 — send Pre/Post on X, On toggles on XS</li><li>Cues — cue send levels on X, On toggles on XS</li></ul> |
 | **Pan/Surround** | Pan | <ul><li>Pan</li><li>Monitor (Monitor / MIDI Thru)</li><li>Volume</li></ul> |
 | **Plug-In** | Inserts | All Remote Control Editor parameter pages of the plugin in focus (X); On / Bypass / Edit on XS 1–3; the Plug-In button steps the insert slots |

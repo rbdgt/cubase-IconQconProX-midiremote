@@ -1049,8 +1049,8 @@ const TRACK_PAGE_PARAMETER_SLOTS: ParameterSlotsLayout = "main";
 /**
  * Combined TRACK view: everything about the selected track at once — Quick Controls 1–8 on the
  * main (X) encoders and the selected-track input controls (Monitor, Input Gain, Input Phase, Low
- * Cut Freq, High Cut Freq) on the extender (XS) encoders 1–5 (6–8 empty). Top screen banner right
- * labels differ per unit (XS "Channel", X "Quick Controls").
+ * Cut Freq, Low Cut Slope, High Cut Freq, High Cut Slope) on the extender (XS) encoders 1–7
+ * (8 empty). Top screen banner right labels differ per unit (XS "Channel", X "Quick Controls").
  */
 export const trackPage = (
   hostAccess: MR_HostAccess,
@@ -1076,7 +1076,8 @@ export const trackPage = (
     };
   };
 
-  // Extender (XS) encoders 1–5: channel input controls; 6–8 empty.
+  // Extender (XS) encoders 1–7: channel input controls (Monitor, Input Gain, Phase, Low Cut Freq,
+  // Low Cut Slope, High Cut Freq, High Cut Slope); 8 empty.
   const extender: EncoderAssignmentConfig[] = [
     {
       displayMode: EncoderDisplayMode.Wrap,
@@ -1104,13 +1105,19 @@ export const trackPage = (
     },
     {
       displayMode: EncoderDisplayMode.Wrap,
+      encoderParameter: channel.mPreFilter.mLowCutSlope,
+    },
+    {
+      displayMode: EncoderDisplayMode.Wrap,
       encoderParameter: channel.mPreFilter.mHighCutFreq,
       encoderParameterDefault: 1,
       pushToggleParameter: channel.mPreFilter.mHighCutOn,
       pushToggleParameterPrefix: "HC ",
     },
-    emptyEncoderAssignment(),
-    emptyEncoderAssignment(),
+    {
+      displayMode: EncoderDisplayMode.Wrap,
+      encoderParameter: channel.mPreFilter.mHighCutSlope,
+    },
     emptyEncoderAssignment(),
   ];
 
