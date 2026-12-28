@@ -346,6 +346,13 @@ export function createMockApi() {
     makeValueBinding,
     makeCommandBinding,
     makeActionBinding,
+    mAction: {
+      mActivate: {
+        __kind: "pageAction",
+        __label: `page(${name}).mAction.mActivate`,
+        trigger: () => {},
+      },
+    },
     mOnActivate: undefined,
     mOnDeactivate: undefined,
   });
