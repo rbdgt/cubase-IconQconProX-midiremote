@@ -39,6 +39,10 @@ Target hardware: **iCON QCon Pro X** (main) + optional **QCon Pro XS** extenders
 - [ ] Row shows **track name** (lower row by default because `flipDisplayRowsByDefault`).
 - [ ] Shows **parameter name** and, while a value changes, the **parameter value** (timed revert).
 - [ ] Shows **push parameter value** briefly when an encoder is pushed.
+- [ ] Moving a fader (touched) shows the **fader's parameter value (its level, not the meter)** on
+  the primary name/value row in place of the encoder parameter (e.g. `Pan`) for 3 s — the timer
+  restarts per value change; cleared early when the encoder parameter value changes or the page
+  changes (2026-12-28, `ChannelTextManager` fader value transient). Not yet hardware-validated.
 - [ ] Secondary row shows **meter peak level**, or **fader parameter name/value** while the fader
   is touched (when `hasSecondaryScribbleStrips`).
 - [ ] Names abbreviated/centered/padded to the display width; non-ASCII stripped.
@@ -54,8 +58,9 @@ Target hardware: **iCON QCon Pro X** (main) + optional **QCon Pro XS** extenders
 ### 2.4 Channel buttons
 - [ ] Record / Solo / Mute / Select: value bindings with LEDs (toggle).
 - [ ] Record-enable LED blinks while the track is record-enabled **and** recording is actually
-  happening (blink gate on `mStart && mRecord`; fixed 500 ms blink via the `src/midi/ledBlink.ts`
-  ticker, see `docs/led-blink-findings.md`). Solid while armed but not recording / stopped.
+  happening (blink gate on `mStart && mRecord`; tempo-synced — one full blink per project-tempo
+  beat via the `src/midi/ledBlink.ts` ticker, see
+  `docs/led-blink-findings.md`). Solid while armed but not recording / stopped.
 - [ ] LED turns off when the channel becomes unassigned.
 - [ ] Solo Defeat LED reflects solo state `[API/HW]` — no host value, and the button LED is not MIDI-controllable (bug log B2).
 
@@ -91,7 +96,7 @@ its page group; page number shows on the segment display (Assignment display); s
 assignments leave it blank.
 
 - [ ] **Encoder-view (assign) buttons:** all six are **lit by default**; the **selected** view's
-  button **blinks** (500 ms blink via `LedButton.setBlinkAlways` + the `/midi/ledBlink` ticker,
+  button **blinks** (tempo-synced via `LedButton.setBlinkAlways` + the `/midi/ledBlink` ticker,
   2026-12-28). The default view on activation is `Pan` (first group). Blinking survives pressing
   the button. Not yet hardware-validated.
 
@@ -132,7 +137,7 @@ assignments leave it blank.
 - [ ] Stop / Play / Record (toggle states).
 - [ ] Record LED blinks while recording is active — only while recording is actually happening
   (blink gate on `mStart && mRecord`; `LedButton.setBlinkWhenOn` + `src/midi/ledBlink.ts` ticker,
-  fixed 500 ms blink; see `docs/led-blink-findings.md`).
+  tempo-synced: one full blink per project-tempo beat; see `docs/led-blink-findings.md`).
 - [ ] Cycle toggle; Punch (Auto Punch In) `[API]` LED.
 - [ ] Markers: Prev / Next = `Transport / Locate Previous Marker` / `Locate Next Marker`; **Shift + Prev = `Marker / Insert Marker`** (position marker at cursor), **Shift + Next = `Marker / Insert Cycle Marker`** (cycle marker on the active track); the hardware layer-2 "Add" note 89 is unbound (removed 2026-12-21). If Prev/Next also moves **both locators**, the Cubase Transport preference "Cycle follows when locating to Markers" is on (`SetCycleOnLocateMarker` in `…\Cubase 16_64\Defaults.xml`) — a host preference, not the script (bug log P11). Whether the two Insert commands belong to category `Marker` or `Transport` is disputed — Cubase 16's key-command list says `Transport` (bug log P14).
 - [ ] Locators: left / right (Shift => set left / set right locator).

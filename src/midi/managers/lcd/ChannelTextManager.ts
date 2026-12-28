@@ -60,6 +60,12 @@ export class ChannelTextManager {
 
   private uniqueManagerId = ChannelTextManager.nextManagerId++;
   private timeoutId = "updateDisplay" + this.uniqueManagerId;
+  private faderValueTimeoutId = "faderValueDisplay" + this.uniqueManagerId;
+  /**
+   * True while the fader's level (its parameter display value, e.g. "-3.2 dB") is shown on the
+   * primary (top) name/value row, temporarily replacing the encoder parameter (e.g. "Pan").
+   */
+  private faderValueTransientActive = new ContextVariable(false);
   private parameterName = new ContextVariable("");
   private parameterNameBuilder = ChannelTextManager.defaultParameterNameBuilder;
   private parameterValue = new ContextVariable("");
@@ -141,20 +147,65 @@ export class ChannelTextManager {
   private updateNameValueDisplay(context: MR_ActiveDevice) {
     var row = +this.globalState.areDisplayRowsFlipped.get(context);
     var localMode = this.localValueDisplayMode.get(context);
+    var faderValue = this.faderParameterValue.get(context).trim();
 
-    var text = localMode === LocalValueDisplayMode.PushValue 
-      ? this.pushParameterValue.get(context) 
-      : (localMode === LocalValueDisplayMode.EncoderValue || this.globalState.isValueDisplayModeActive.get(context))
-        ? this.parameterValue.get(context) 
-        : this.mainRowShowsFaderValue.get(context)
-          ? this.centerString(
-              this.abbreviateString(
-                this.faderParameterValue.get(context) || this.parameterName.get(context),
-              ),
-            )
-          : this.parameterName.get(context);
+    var text: string;
+    if (this.faderValueTransientActive.get(context) && faderValue !== "") {
+      // Fader level transient (while/after moving a fader): show the level on the primary row
+      // in place of the encoder parameter (e.g. "Pan").
+      text = this.centerString(this.abbreviateString(faderValue));
+    } else if (localMode === LocalValueDisplayMode.PushValue) {
+      text = this.pushParameterValue.get(context);
+    } else if (
+      localMode === LocalValueDisplayMode.EncoderValue ||
+      this.globalState.isValueDisplayModeActive.get(context)
+    ) {
+      text = this.parameterValue.get(context);
+    } else if (this.mainRowShowsFaderValue.get(context)) {
+      text = this.centerString(
+        this.abbreviateString(this.faderParameterValue.get(context) || this.parameterName.get(context)),
+      );
+    } else {
+      text = this.parameterName.get(context);
+    }
 
     this.sendText(context, row, text);
+  }
+
+  /**
+   * Shows the fader's parameter display value (its level, e.g. "-3.2 dB") on the primary (top)
+   * name/value row in place of the encoder parameter (e.g. "Pan"). Reverts after 3 seconds; the
+   * timer restarts on every fader value change. Cleared early when the encoder parameter value
+   * changes (turning Pan) or the page changes. Only called while the fader is touched.
+   */
+  private showFaderValueTransient(context: MR_ActiveDevice) {
+    this.disableLocalValueDisplayMode(context);
+    this.faderValueTransientActive.set(context, true);
+    this.updateNameValueDisplay(context);
+    this.timerUtils.setTimeout(
+      context,
+      this.faderValueTimeoutId,
+      this.hideFaderValueTransient.bind(this),
+      3,
+    );
+  }
+
+  private hideFaderValueTransient(context: MR_ActiveDevice) {
+    if (this.faderValueTransientActive.get(context)) {
+      this.faderValueTransientActive.set(context, false);
+      this.timerUtils.clearTimeout(this.faderValueTimeoutId);
+      this.updateNameValueDisplay(context);
+    }
+  }
+
+  /** Silently clears the fader level transient (no display update); true if it was active. */
+  private clearFaderValueTransient(context: MR_ActiveDevice): boolean {
+    if (!this.faderValueTransientActive.get(context)) {
+      return false;
+    }
+    this.faderValueTransientActive.set(context, false);
+    this.timerUtils.clearTimeout(this.faderValueTimeoutId);
+    return true;
   }
 
   public updateTrackTitleDisplay(context: MR_ActiveDevice) {
@@ -240,6 +291,8 @@ export class ChannelTextManager {
     if (this.displayHidden.get(context)) {
       return;
     }
+    // A page/parameter title change (view switch) ends the fader level transient.
+    this.clearFaderValueTransient(context);
     this.localValueDisplayMode.set(context, LocalValueDisplayMode.Disabled);
     this.parameterName.set(
       context,
@@ -262,10 +315,15 @@ export class ChannelTextManager {
     this.lastParameterValueChangeTime = now;
     this.parameterValue.set(context, this.centerString(this.abbreviateString(this.stripNonAsciiCharacters(value))));
 
+    // An encoder parameter value change (e.g. turning Pan) ends the fader level transient.
+    var transientCleared = this.clearFaderValueTransient(context);
+
     if (this.globalState.isValueDisplayModeActive.get(context)) {
       this.updateNameValueDisplay(context);
     } else if (now > this.lastParameterChangeTime + 100) {
       this.enableLocalValueDisplayMode(context, LocalValueDisplayMode.EncoderValue);
+    } else if (transientCleared) {
+      this.updateNameValueDisplay(context);
     }
   }
 
@@ -279,6 +337,7 @@ export class ChannelTextManager {
         context,
         this.centerString(this.abbreviateString(this.pushParameterValuePrefix + this.stripNonAsciiCharacters(value))),
       );
+      this.clearFaderValueTransient(context);
       this.enableLocalValueDisplayMode(context, LocalValueDisplayMode.PushValue);
     }
   }
@@ -320,6 +379,11 @@ export class ChannelTextManager {
     }
     if (this.mainRowShowsFaderValue.get(context)) {
       this.updateNameValueDisplay(context);
+    }
+    // Moving this fader (touch active) shows its level on the primary (top) row in place of the
+    // encoder parameter for 3 s; the timer restarts on every value change.
+    if (this.isFaderTouched.get(context)) {
+      this.showFaderValueTransient(context);
     }
   }
 
