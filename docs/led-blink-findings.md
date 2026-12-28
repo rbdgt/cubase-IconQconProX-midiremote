@@ -24,6 +24,15 @@ Reference implementations:
     `host.mTransport.mTimeDisplay.mOnChangeTempoBPM`, default 120 until the host reports it). The
     F8 "LED all on" night mode (which also made Read/Write and the transport-state buttons blink)
     was removed.
+  - **Encoder-view buttons (2026-12-28):** `LedButton.setBlinkAlways(true)` — a second,
+    gate-independent blink mode. All six encoder-view buttons (assign buttons: Track, Send, Pan,
+    Plug-In, EQ, Instrument) are **lit by default** (set in an activation callback in
+    `makeHostMapping`, after the activation LED reset). The active view's button **blinks**:
+    `EncoderPageGroup.onActivated` sets `setBlinkAlways(true)` on its activator button,
+    `onDeactivated` clears it and re-sends a solid LED (`setLedValue(1)`). The blink ticker in
+    `/midi/ledBlink` no longer short-circuits on the recording gate — the gate is passed into
+    `LedButton.applyBlinkPhase(context, phaseOn, recordingGateActive)` and each button decides
+    (`setBlinkAlways` ignores the gate, `setBlinkWhenOn` still requires it).
 - `probe/led-dim` (`80b3438`..`8c7e97f`, local only) — note-on velocity ladder probe
   (`src/engine/mcu/led-dim-probe.ts`).
 - `probe/led-blink` (`a9260fc`..`da15c33`, local only) — blink prototypes (blink-when-off variant for
@@ -90,7 +99,8 @@ What the prototype in `probe/led-blink` did:
   dimmer-looking: keep a tick counter and use e.g. 3-tick pattern ON/OFF/OFF (3 Hz, 33 % duty).
 - `EncoderPageGroup`: call `activatorButton.setBlinkEnabled(true)` on `this.activatorButtons` (the 6
   encoder-assign buttons; active page gets `setLedValue(1)` and stays solid, others get `0` and
-  blink).
+  blink). — *Prototype (blink-when-off) only. The production implementation is the encoder-view
+  scheme above: all six lit by default, the selected view's button blinks (`setBlinkAlways`).*
 - Gotchas:
   - Don't toggle phase from two clocks (see 3.4).
   - The LEDs freeze at the last phase while Cubase's idle callbacks stall (UI busy).

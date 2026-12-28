@@ -58,9 +58,6 @@ export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: Tim
   };
 
   const applyPhaseToAll = (context: MR_ActiveDevice, source: string) => {
-    if (!blinkGateActive) {
-      return;
-    }
     const buttons = getBlinkButtons();
     const count = buttons.length;
     // Rotate the send order every call so no LED is always last (or first) in the burst, in case
@@ -69,7 +66,9 @@ export function startLedBlinkTicker(page: MR_FactoryMappingPage, timerUtils: Tim
     for (let i = 0; i < count; i++) {
       const button = buttons[(start + i) % count];
       try {
-        button.applyBlinkPhase(context, phaseOn);
+        // The button decides whether it blinks now: `setBlinkAlways` buttons blink irrespective
+        // of the recording gate, `setBlinkWhenOn` buttons only while `blinkGateActive` is on.
+        button.applyBlinkPhase(context, phaseOn, blinkGateActive);
       } catch (error) {
         console.log(`[led-blink] ${source} phase error on note ${button.getNote()}: ${String(error)}`);
       }

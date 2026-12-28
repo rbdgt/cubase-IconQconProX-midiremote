@@ -150,6 +150,28 @@ export function makeHostMapping(
 
   bindEncoders(page, devices, mixerBankChannels, segmentDisplayManager, globalState, options, timerUtils);
 
+  // Encoder-view ("assign") buttons are lit by default; the selected view's button blinks (the
+  // active EncoderPageGroup toggles `setBlinkAlways` on its own button, see
+  // `src/mapping/encoders/EncoderPageGroup.ts`). Registered after `bindDevicesToMidi`, i.e. after
+  // the activation LED reset (`bindLifecycleEvents`).
+  lifecycleCallbacks.addActivationCallback((context) => {
+    for (const device of devices) {
+      if (device instanceof MainDevice) {
+        const assign = device.controlSectionElements.buttons.encoderAssign;
+        for (const button of [
+          assign.track,
+          assign.send,
+          assign.pan,
+          assign.plugin,
+          assign.eq,
+          assign.instrument,
+        ]) {
+          button.setLedValue(context, 1);
+        }
+      }
+    }
+  });
+
   lifecycleCallbacks.addActivationCallback((context) => {
     globalState.areMotorsActive.set(context, true);
   });

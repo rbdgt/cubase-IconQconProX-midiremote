@@ -91,6 +91,10 @@ Assignment buttons: `Track`, `Send`, `Pan`, `Plug-In`, `EQ`, `Instrument`. Selec
 its page group; page number shows on the segment display (Assignment display); single-page
 assignments leave it blank.
 
+- [ ] **Encoder-view (assign) buttons:** all six are **lit by default**; the **selected** view's
+  button **blinks** (tempo-synced via `LedButton.setBlinkAlways` + the `/midi/ledBlink` ticker,
+  2026-12-28). The default view on activation is `Pan` (first group). Not yet hardware-validated.
+
 - [ ] **Track**: Monitor, Pre-Gain, Phase, Low-Cut (freq/enable), High-Cut (freq/enable), Selected
   Track Quick Controls.
 - [ ] **Send**: Send levels/enable (8), Send Pre/Post, Cue 1–4 send level/enable (if host supports).

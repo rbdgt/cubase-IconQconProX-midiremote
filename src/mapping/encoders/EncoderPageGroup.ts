@@ -312,6 +312,17 @@ export class EncoderPageGroup {
   }
 
   /**
+   * Blinks the activator button(s) of this view while it is the selected view. All encoder-view
+   * buttons are lit by default (see `makeHostMapping`), so deactivating only stops the blink — the
+   * LED stays on.
+   */
+  private setActivatorButtonBlinking(enabled: boolean) {
+    for (const button of this.activatorButtons) {
+      button.setBlinkAlways(enabled);
+    }
+  }
+
+  /**
    * This is invoked by an {@link EncoderPage} when one of its subpages gets activated. It keeps
    * track of the currently active `EncoderPage` and `EncoderPageGroup` and runs their
    * (de)activation callbacks.
@@ -339,7 +350,9 @@ export class EncoderPageGroup {
   }
 
   onActivated(context: MR_ActiveDevice) {
+    // The selected view's button blinks; the other view buttons stay lit (default).
     this.setActivatorButtonLeds(context, 1);
+    this.setActivatorButtonBlinking(true);
     if (this.numberOfPages > 1) {
       // Mirror the page-scroll gate on the SCRUB button LED while the view is active.
       for (const device of this.dependencies.mainDevices) {
@@ -365,7 +378,9 @@ export class EncoderPageGroup {
       EncoderPageGroup.activeInstancePlain = undefined;
     }
 
-    this.setActivatorButtonLeds(context, 0);
+    // The view button stays lit (all view buttons are lit by default); only the blink stops.
+    this.setActivatorButtonBlinking(false);
+    this.setActivatorButtonLeds(context, 1);
     // Leaving the view disables its page scrolling; re-entering starts in the default wheel mode.
     this.pageScrollEnabled = false;
     if (this.numberOfPages > 1) {

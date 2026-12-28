@@ -41,6 +41,7 @@ Controllers that keep their own standalone script (e.g. a Steinberg CC121 custom
 - The lower scribble strip row always shows track names since they are vital to using each channel's buttons and fader, regardless of the encoder assignment. Parameter page numbers are displayed on the otherwise unused two-digit Assignment display instead. If an encoder assignment only has one parameter page, the Assignment display remains blank.
 - Shift-pushing an encoder resets its parameter to the default value, if a static default value is known.
 - Every view uses the same layout: 8 parameters on the main encoders (X), the global / utility controls of the view on the extender encoders (XS). Shift + the view's activator button goes to the previous page.
+- The six encoder-view buttons (Track, Send, Pan, Plug-In, EQ, Instrument) are lit by default; the view that is currently selected blinks.
 - **Track** — single page: Quick Controls 1–8 of the selected track on X; Monitor, Input Gain, Phase, Low Cut and High Cut on XS 1–5. The banner labels the units `Quick Controls` (X) and `Channel` (XS).
 - **Send** — `Sends 1` (send levels on X, On toggles on XS), `Sends 2` (Pre/Post on X, On toggles on XS) and `Cues` (cue send levels on X, On toggles on XS).
 - **Pan** — page 1 `Pan` (pushing an encoder resets the channel's panner; `resetPanOnEncoderPush`), page 2 `Monitor` (Monitor / MIDI Thru toggle), page 3 `Volume` (channel volume; the main scribble row shows the live volume value).

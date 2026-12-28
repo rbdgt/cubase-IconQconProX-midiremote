@@ -113,6 +113,18 @@ class LedButtonDecorator {
   };
 
   private blinkWhenOn = false;
+  /** Blinks while logically on whenever the ticker runs — independent of the recording gate. */
+  private blinkAlways = false;
+
+  private updateBlinkRegistration = () => {
+    const shouldRegister = this.blinkWhenOn || this.blinkAlways;
+    const index = blinkButtons.indexOf(this);
+    if (shouldRegister && index < 0) {
+      blinkButtons.push(this);
+    } else if (!shouldRegister && index >= 0) {
+      blinkButtons.splice(index, 1);
+    }
+  };
 
   /**
    * Makes the button LED blink while it is logically on (when the LED would otherwise be solid)
@@ -122,12 +134,17 @@ class LedButtonDecorator {
    */
   setBlinkWhenOn = (enabled: boolean) => {
     this.blinkWhenOn = enabled;
-    const index = blinkButtons.indexOf(this);
-    if (enabled && index < 0) {
-      blinkButtons.push(this);
-    } else if (!enabled && index >= 0) {
-      blinkButtons.splice(index, 1);
-    }
+    this.updateBlinkRegistration();
+  };
+
+  /**
+   * Makes the button LED blink whenever it is logically on, regardless of the recording blink
+   * gate — e.g. the active encoder-view button (see `EncoderPageGroup`). Toggle it off to return
+   * to a solid LED (`setLedValue` re-sends the solid state).
+   */
+  setBlinkAlways = (enabled: boolean) => {
+    this.blinkAlways = enabled;
+    this.updateBlinkRegistration();
   };
 
   getNote = () => {
@@ -143,10 +160,18 @@ class LedButtonDecorator {
 
   /**
    * Called by the blink ticker for every blink-enabled button. Only acts while the button is
-   * logically on; the off state is handled by the normal LED paths.
+   * logically on and a blink mode is active: `setBlinkAlways` blinks unconditionally,
+   * `setBlinkWhenOn` only while the recording gate is active (`recordingGateActive`).
    */
-  applyBlinkPhase = (context: MR_ActiveDevice, phaseOn: boolean) => {
-    if (!this.blinkWhenOn || !this.logicalOn.get(context)) {
+  applyBlinkPhase = (
+    context: MR_ActiveDevice,
+    phaseOn: boolean,
+    recordingGateActive = false,
+  ) => {
+    if (!this.logicalOn.get(context)) {
+      return;
+    }
+    if (!this.blinkAlways && !(this.blinkWhenOn && recordingGateActive)) {
       return;
     }
     const velocity = phaseOn ? 1 : 0;
