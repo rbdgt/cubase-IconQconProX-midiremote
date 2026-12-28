@@ -294,6 +294,31 @@ for (const [side, button, shiftAction] of [
   );
 }
 
+// --- Encoder speed acceleration -------------------------------------------------------------
+section("Encoder speed acceleration");
+// Speed-based acceleration (2026-12-28): every encoder needs a shadow `RelativeSignedBitCCHandler`
+// bound to its CC 16..23 on both input ports (main unit + extender), otherwise fast turning is not
+// accelerated. The jog wheel handler (CC 60) and the absolute UI-scale probe are not counted.
+const encoderAccelerationHandlers = state.surfaceValues.filter(
+  (v) =>
+    v.kind === "custom" &&
+    v.mMidiBinding.calls.some((c) => c.method === "setTypeRelativeSignedBit") &&
+    v.mMidiBinding.calls.some(
+      (c) =>
+        c.method === "bindToControlChange" && c.args[0] === 0 && c.args[1] >= 16 && c.args[1] <= 23,
+    ),
+);
+const acceleratedEncoderCCs = encoderAccelerationHandlers
+  .map((v) => v.mMidiBinding.calls.find((c) => c.method === "bindToControlChange").args[1])
+  .sort((a, b) => a - b);
+const expectedEncoderCCs = Array.from({ length: 16 }, (_, index) => 16 + Math.floor(index / 2));
+check(
+  acceleratedEncoderCCs.length === 16 &&
+    acceleratedEncoderCCs.every((cc, index) => cc === expectedEncoderCCs[index]),
+  `16 encoder acceleration shadow handlers on CC 16..23 of both input ports ` +
+    `(${acceleratedEncoderCCs.length} found)`,
+);
+
 // --- Summary --------------------------------------------------------------------------------
 console.log("");
 if (failures.length === 0) {
