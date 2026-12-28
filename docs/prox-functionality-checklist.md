@@ -39,10 +39,12 @@ Target hardware: **iCON QCon Pro X** (main) + optional **QCon Pro XS** extenders
 - [ ] Row shows **track name** (lower row by default because `flipDisplayRowsByDefault`).
 - [ ] Shows **parameter name** and, while a value changes, the **parameter value** (timed revert).
 - [ ] Shows **push parameter value** briefly when an encoder is pushed.
-- [ ] Moving a fader (touched) shows the **fader's parameter value (its level, not the meter)** on
+- [x] Moving a fader (touched) shows the **fader's parameter value (its level, not the meter)** on
   the primary name/value row in place of the encoder parameter (e.g. `Pan`) for 3 s — the timer
   restarts per value change; cleared early when the encoder parameter value changes or the page
-  changes (2026-12-28, `ChannelTextManager` fader value transient). Not yet hardware-validated.
+  changes (2026-12-28, `ChannelTextManager` fader value transient). **Hardware-validated
+  2026-12-28** (build `DB1E7726…87AE3940`) — works in **every** view (not only `Pan`; the user
+  prefers it that way).
 - [ ] Secondary row shows **meter peak level**, or **fader parameter name/value** while the fader
   is touched (when `hasSecondaryScribbleStrips`).
 - [ ] Names abbreviated/centered/padded to the display width; non-ASCII stripped.
@@ -95,10 +97,10 @@ Assignment buttons: `Track`, `Send`, `Pan`, `Plug-In`, `EQ`, `Instrument`. Selec
 its page group; page number shows on the segment display (Assignment display); single-page
 assignments leave it blank.
 
-- [ ] **Encoder-view (assign) buttons:** all six are **lit by default**; the **selected** view's
+- [x] **Encoder-view (assign) buttons:** all six are **lit by default**; the **selected** view's
   button **blinks** (tempo-synced via `LedButton.setBlinkAlways` + the `/midi/ledBlink` ticker,
   2026-12-28). The default view on activation is `Pan` (first group). Blinking survives pressing
-  the button. Not yet hardware-validated.
+  the button. **Hardware-validated 2026-12-28** (build `DB1E7726…87AE3940`).
 
 - [ ] **Track**: Monitor, Pre-Gain, Phase, Low-Cut (freq/enable), High-Cut (freq/enable), Selected
   Track Quick Controls.
