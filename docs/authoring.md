@@ -254,6 +254,7 @@ has been removed and the definition now owns the original `iCON QCon Pro X` iden
   (`maximumMeterValue`, `hasSecondaryScribbleStrips`) for your unit.
 - Every bundle contains both engines (the entry dispatches at runtime), so an MCU script is slightly
   larger than it strictly needs to be.
-- API 1.3 features beyond the detection platform filter are unused — see
-  `docs/api-1.3-opportunities.md`.
+- API 1.3 in use: detection platform filter, `canPerform()` availability report, DirectAccess filters/probes.
+  Facts and probe results: `docs/api-1.3-opportunities.md`; open roadmap: `HANDOFF.md` ->
+  `NEXT STEP (immediate)`.
 

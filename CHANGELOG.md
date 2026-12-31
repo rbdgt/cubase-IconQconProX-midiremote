@@ -1,5 +1,9 @@
 # Changelog
 
+> Upstream `bjoluc` release history (this repo was forked from that project). Changes made in this
+> fork (2026) are not listed here - see `HANDOFF.md`, `docs/session-log.md` and the git log.
+
+
 All notable changes to this project will be documented in this file. See
 [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 

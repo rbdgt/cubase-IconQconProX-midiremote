@@ -1,4 +1,4 @@
-# API 1.3 opportunities (deferred)
+# API 1.3 notes (delta, probe results, findings)
 
 The project now compiles against the **MIDI Remote API 1.3** type definitions shipped with
 Cubase / Nuendo 16 (`.api/v1`, vendored from
@@ -31,6 +31,11 @@ those already exist in Cubase 14's 1.2 type definitions (same line numbers), i.e
 - **Platform filters** — `DetectionSpec.platform` (`"windows" | "macos" | "notWindows" | "notMacos"`)
   applied in `src/engine/core.ts` (`applyPlatformFilter`) and used by every engine. The Pro X
   definitions don't set one (the hardware exists on both platforms).
+- **`canPerform()` availability report** - `src/mapping/commandAvailability.ts` logs
+  `[commands] N/M command bindings performable; unavailable: ...` on mapping activation.
+- **DirectAccess filters/probes** - Quick Controls filter/type, strip-effect parameter count,
+  instrument-slot presence (VST QC -> Gate skip).
+- (`mPluginManager` plugin browser: declined 2026-12-19, dropped from the roadmap.)
 
 ## Probe results (2026-12-14, Cubase 16.0.5, Pro X + Pro XS)
 
@@ -66,28 +71,10 @@ lines to the Cubase Script Console from `page.mOnActivate = (context, mapping) =
   - Host version: `mDefaults.getAppName()` + `mDefaults.mAppVersion.getVersionString()` (there is
     no `mDefaults.getVersionString()`).
 
-## Session status (2026-12-19, branch `feat/track-encoder-layout`)
+## Open candidates
 
-- **`canPerform()` command availability report — IN USE** (`feat/api13-quick-controls`, included in the track branch): `src/mapping/commandAvailability.ts` tracks every command binding and logs `[commands] N/M command bindings performable; unavailable: …` on mapping activation (`page.mOnActivate`). `canPerform()` is only a static availability check — it does NOT reflect UI context (e.g. it always returns true for `Show Next Tab` / `Show Previous Tab` at first/last tab boundaries; bug log P7).
-- **DirectAccess — IN USE (filters / probes):** Quick Controls filter/type (`getParameterTitle`, `getParameterProcessValueType`, `isParameterAutomatable`), strip-effect parameter count probe, instrument-slot presence probe for the VST QC → Gate skip. Numeric readouts (`convertParameterProcessValueToPlain` etc.) remain candidates.
-- **`mPluginManager` plugin browser — declined by user (2026-12-19)**, dropped from the roadmap.
-- **`setValueRange` / UI scaling probes** — see bug log P6 (no host value for UI scaling).
-
-## Candidates (verified feasible by the probe; status 2026-12-19: #1 canPerform report in use; #2 partially in use (DA filters/probes), numeric readouts open; #3 plugin browser declined)
-
-
-1. **`MR_CommandBinding.canPerform()`** — gate/skip unavailable commands at runtime (probe showed
-   `Channel and Rack Configuration 1` can be false), e.g. via a `mapCommands` option in
-   `src/mapping/presets.ts`; relates to bug-log B1/B2/B5 (`[API]` items). Small.
-2. **DirectAccess parameter introspection** — numeric readouts via
-   `convertParameterProcessValueToPlain()` / `getParameterDisplayUnits()`, and possibly
-   `getParameterProcessValueType()` / `isParameterAutomatable()` to tailor encoder pages. Affects
-   `ChannelTextManager` and `mapping/encoders/page-configs.ts`. Medium.
-3. **`mPluginManager`** — browse the plugin collections (`Default`, 269 entries) of the insert slots
-   (`Slot` objects under the `Inserts` child) on the Plug-In encoder page and load/reset a plugin via
-   `trySetSlotPlugin(…, pluginUID, dontAskDiscard)` / `resetSlotPlugin`. Larger; needs UX decisions.
-4. **`getObjectTypeName()`** — runtime self-checks/logging when a mapping target is unexpected;
-   the probe showed type names like `AudioChannel`, `Inserts`, `Slot`. Tiny.
+Tracked in `HANDOFF.md` -> `NEXT STEP (immediate)`: DirectAccess numeric readouts, `canPerform()`
+gating, `getObjectTypeName()` self-checks.
 
 ## Compatibility statement
 

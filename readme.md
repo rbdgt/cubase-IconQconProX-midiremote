@@ -144,3 +144,17 @@ If that doesn't solve it and the unresponsive device is connected via network MI
 ### How to disable and re-enable a controller script?
 
 ![How to disable and re-enable a controller script](images/disable-enable-controller-script.gif)
+
+## Roadmap
+
+No open bugs - only known host/API limits (the `wontfix` rows in `docs/prox-bug-log.md`). Candidate
+work, in priority order:
+
+- DirectAccess numeric readouts (real dB values on the scribble strips)
+- `canPerform()` gating for the hidden visibility-preset bindings
+- Toolkit: LED-ring encoders + touch-write for the simple engine, one capability-driven engine
+- Housekeeping: the CC121 script under version control; optional plug-in bank page counter
+
+Details and build/test instructions: `HANDOFF.md` -> `NEXT STEP (immediate)`. Dated history:
+`docs/session-log.md`.
+

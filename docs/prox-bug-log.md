@@ -8,8 +8,7 @@ Type: `API` = MIDI Remote API limitation (expected) · `suspect` = needs verific
 confirmed defect · `cleanup` = dead/duplicated code, not a runtime bug.
 Status: `open` · `verifying` · `fixed` (build/commit) · `wontfix` (API).
 
-Target API: **1.3** (Cubase / Nuendo 16). See `docs/api-1.3-opportunities.md` for the 1.3 features
-that are available but not yet used.
+Target API: **1.3** (Cubase / Nuendo 16). Facts, probe results and findings: `docs/api-1.3-opportunities.md`. Open work: `HANDOFF.md` -> `NEXT STEP (immediate)`.
 
 | ID | Area | Type | Description | Status | Notes |
 | -- | ---- | ---- | ----------- | ------ | ----- |
