@@ -53,6 +53,17 @@ export interface DetectionSpec {
   /** Comparison mode. Defaults to `"contains"`. */
   match?: DetectionMatch;
   /**
+   * Additional input port name fragments accepted as alternatives. Each fragment gets its own
+   * detection unit (the host ORs detection units), so a surface keeps working when the hardware is
+   * plugged into different MIDI interfaces (e.g. a dedicated port vs. a MIDI-to-USB adapter).
+   */
+  alternatives?: string[];
+  /**
+   * Detect the input port only, without an output port requirement (API: `detectSingleInput`).
+   * For input-only hardware such as knob boxes without LED/display feedback.
+   */
+  inputOnly?: boolean;
+  /**
    * Restrict detection to a host platform. Applied per detection unit (API 1.3+), so for
    * multi-unit surfaces the main unit's platform applies to every unit's port pair.
    */

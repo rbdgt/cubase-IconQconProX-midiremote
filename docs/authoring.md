@@ -121,6 +121,8 @@ present.
 | `output` | expected output port name (defaults to `input`)                   |
 | `match`  | `"contains"` (default) · `"equals"` · `"startsWith"` · `"endsWith"` |
 | `platform` | optional API 1.3 platform filter: `"windows"` · `"macos"` · `"notWindows"` · `"notMacos"` |
+| `alternatives` | optional list of further input-name fragments; each gets its own detection unit (the host ORs units) - for hardware that is plugged into different MIDI interfaces |
+| `inputOnly` | optional: detect the input port only (API `detectSingleInput`, no output port) - for hardware without LED/display feedback |
 
 ### `surface(surface)` → controls
 
@@ -174,6 +176,11 @@ hostValue)`, `page.makeCommandBinding(...)`, `page.makeActionBinding(...)`, sub-
 - `src/surfaces/fader8/definition.ts` — 8 faders → first 8 MixConsole channels.
 
 They are marked `@example true`, so they build (as a smoke test) but are **not** exported to Cubase.
+
+The first real (exported) simple surface is `src/surfaces/doepfer_drehbank/definition.ts` — a
+Doepfer Drehbank: 128 absolute knobs (16 × 8, CC 0–127, MIDI channel 1, no LEDs), input-only
+detection with `alternatives`, and a placeholder master-bus mapping (Stereo Out volume/pan,
+Control Room monitor level). Use it as the reference for a large knob-box surface.
 
 ## Project layout
 

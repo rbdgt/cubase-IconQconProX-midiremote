@@ -51,33 +51,75 @@ export function applyPlatformFilter(unit: MR_DeviceDetectionUnit, platform: Dete
   }
 }
 
-/** Applies a surface's port-name matching rules to one detected port pair. */
-export function applyPortPairDetection(portPair: MR_DetectionPortPair, detection: DetectionSpec) {
-  const outputName = detection.output ?? detection.input;
+/**
+ * Applies a surface's port-name matching rules to one detected port pair. `inputName` overrides the
+ * input fragment for alternative-port detection units (the output fragment follows it unless
+ * `detection.output` is set explicitly).
+ */
+export function applyPortPairDetection(
+  portPair: MR_DetectionPortPair,
+  detection: DetectionSpec,
+  inputName = detection.input,
+) {
+  const outputName = detection.output ?? inputName;
   switch (detection.match ?? "contains") {
     case "equals":
-      portPair.expectInputNameEquals(detection.input).expectOutputNameEquals(outputName);
+      portPair.expectInputNameEquals(inputName).expectOutputNameEquals(outputName);
       break;
     case "startsWith":
-      portPair.expectInputNameStartsWith(detection.input).expectOutputNameStartsWith(outputName);
+      portPair.expectInputNameStartsWith(inputName).expectOutputNameStartsWith(outputName);
       break;
     case "endsWith":
-      portPair.expectInputNameEndsWith(detection.input).expectOutputNameEndsWith(outputName);
+      portPair.expectInputNameEndsWith(inputName).expectOutputNameEndsWith(outputName);
       break;
     case "contains":
     default:
-      portPair.expectInputNameContains(detection.input).expectOutputNameContains(outputName);
+      portPair.expectInputNameContains(inputName).expectOutputNameContains(outputName);
       break;
   }
 }
 
-/** Configures a detection unit with the surface's port-name matching rules. */
-export function applyDetection(driver: MR_DeviceDriver, ports: MidiPortPair, detection: DetectionSpec) {
-  const unit = driver.makeDetectionUnit();
-  if (detection.platform) {
-    applyPlatformFilter(unit, detection.platform);
+/** Applies the input-name matching rules to a single-input detection entry (input-only surfaces). */
+export function applySingleInputDetection(
+  input: MR_DetectionSingleInput,
+  detection: DetectionSpec,
+  inputName = detection.input,
+) {
+  switch (detection.match ?? "contains") {
+    case "equals":
+      input.expectInputNameEquals(inputName);
+      break;
+    case "startsWith":
+      input.expectInputNameStartsWith(inputName);
+      break;
+    case "endsWith":
+      input.expectInputNameEndsWith(inputName);
+      break;
+    case "contains":
+    default:
+      input.expectInputNameContains(inputName);
+      break;
   }
-  applyPortPairDetection(unit.detectPortPair(ports.input, ports.output), detection);
+}
+
+/**
+ * Configures the detection units with the surface's port-name matching rules. `detection.input` and
+ * each entry of `detection.alternatives` get their own detection unit (the host ORs units).
+ * `detection.inputOnly` detects the input port alone (no output port; hardware without feedback).
+ */
+export function applyDetection(driver: MR_DeviceDriver, ports: MidiPortPair, detection: DetectionSpec) {
+  const fragments = [detection.input].concat(detection.alternatives ?? []);
+  for (const fragment of fragments) {
+    const unit = driver.makeDetectionUnit();
+    if (detection.platform) {
+      applyPlatformFilter(unit, detection.platform);
+    }
+    if (detection.inputOnly) {
+      applySingleInputDetection(unit.detectSingleInput(ports.input), detection, fragment);
+    } else {
+      applyPortPairDetection(unit.detectPortPair(ports.input, ports.output), detection, fragment);
+    }
+  }
 }
 
 /**

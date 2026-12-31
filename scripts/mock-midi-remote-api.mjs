@@ -215,6 +215,22 @@ export function createMockApi() {
         state.detection.push(portPair);
         return portPair;
       },
+      detectSingleInput(input) {
+        const entry = { __kind: "singleInput", input, expectations: [] };
+        for (const method of [
+          "expectInputNameEquals",
+          "expectInputNameStartsWith",
+          "expectInputNameEndsWith",
+          "expectInputNameContains",
+        ]) {
+          entry[method] = (value) => {
+            entry.expectations.push([method, value]);
+            return entry;
+          };
+        }
+        state.detection.push(entry);
+        return entry;
+      },
     };
     return unit;
   };

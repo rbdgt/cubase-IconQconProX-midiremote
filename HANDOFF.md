@@ -16,6 +16,9 @@ the roadmap is `NEXT STEP` below.
 - Surfaces: `iCON QCon Pro X` (main unit) + QCon Pro XS extender. The Pro X is a definition on the
   MCU engine; every surface builds through `src/entry.ts`; options live in the definition (the old
   global config is gone).
+- Also `Doepfer Drehbank` (simple engine, `src/surfaces/doepfer_drehbank/`): 128 absolute knobs
+  (CC 0-127, ch 1), input-only detection with `alternatives`. Mastering layout still to be decided -
+  see NEXT STEP.
 - The CC121 is a separate script outside this repo (`D:\_THE LAB\Steinberg_CC121.js`) and is still
   not under version control.
 
@@ -37,6 +40,11 @@ Nothing is in progress. Pick one:
 3. **Toolkit / engine** - see `docs/authoring.md` "Roadmap / known limitations": the simple engine
    lacks LED-ring encoders and touch-write, every bundle ships both engines, long-term one
    capability-driven engine. Revisit a repo split only when 3+ surfaces are actively developed.
+4. **Doepfer Drehbank mastering layout** - the surface is live (128 knobs + detection, placeholder
+   master block: Stereo Out volume/pan, Control Room monitor level). The fixed mastering layout
+   waits for the Stereo Out insert-chain list (plug-ins + slots), then either RCE-page banks
+   (`mParameterBankZone`) or Mapping Editor assignments. Reminder: insert plug-in parameters are
+   **not** addressable by name in the API - only as 8-wide RCE pages.
 
 **Closed 2026-12-31** (bug-log validation row of the same date): P8 (Gate strip bank - jog-wheel
 scrolling works as intended, scratched), P12 (jog-wheel freeze during playback - not observed
